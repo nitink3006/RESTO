@@ -11,7 +11,7 @@ const seedDemoData = require('./utils/seedDemo');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: ['http://localhost:5173', 'http://localhost:3000'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }
+  cors: { origin: '*', methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }
 });
 
 // Connect Database & Seed Demo Data
@@ -20,7 +20,7 @@ connectDB().then(() => {
 });
 
 // Middleware
-app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:3000'] }));
+app.use(cors({ origin: '*' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
