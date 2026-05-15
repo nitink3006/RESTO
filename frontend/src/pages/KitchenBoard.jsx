@@ -17,7 +17,7 @@ export default function KitchenBoard() {
     if (restaurant?._id) {
       loadBoard();
       loadKitchenStaff();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       socket.on('newOrder', () => loadBoard());
       socket.on('orderUpdate', () => loadBoard());
@@ -402,3 +402,4 @@ export default function KitchenBoard() {
     </div>
   );
 }
+

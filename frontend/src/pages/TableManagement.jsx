@@ -17,7 +17,7 @@ export default function TableManagement() {
   useEffect(() => {
     if (restaurant?._id) {
       loadData();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       socket.on('newOrder', () => loadData());
       socket.on('orderUpdate', () => loadData());
@@ -575,3 +575,4 @@ function TableModal({ onSave, onClose }) {
     </div>
   );
 }
+

@@ -7,13 +7,14 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'https://resto-5y08.onrender.com',
         changeOrigin: true,
       },
       '/uploads': {
-        target: 'http://localhost:5000',
+        target: 'https://resto-5y08.onrender.com',
         changeOrigin: true,
       }
     }
   }
 })
+

@@ -34,7 +34,7 @@ export default function CustomerMenu() {
 
   useEffect(() => {
     if (!restaurant?._id) return;
-    const socket = io('http://localhost:5000');
+    const socket = io(import.meta.env.VITE_BACKEND_URL);
     socket.emit('joinRestaurant', restaurant._id);
     socket.on('newOrder', () => loadData());
     socket.on('orderUpdate', (data) => {
@@ -307,7 +307,7 @@ export default function CustomerMenu() {
                 <div key={item._id} style={{ display: 'flex', gap: 14, padding: '14px 16px', borderBottom: '1px solid #f0f0f4', background: '#fff' }}>
                   {item.image && (
                     <div style={{ width: 80, height: 80, borderRadius: 12, overflow: 'hidden', flexShrink: 0, background: '#f5f5f5' }}>
-                      <img src={item.image.startsWith('http') ? item.image : `http://localhost:5000${item.image}`} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={item.image.startsWith('http') ? item.image : `${import.meta.env.VITE_BACKEND_URL}${item.image}`} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </div>
                   )}
                   <div style={{ flex: 1 }}>
@@ -392,3 +392,4 @@ const styles = {
   input: { width: '100%', padding: '12px 14px', border: '1.5px solid #e8e8ee', borderRadius: 10, fontSize: '0.92rem', outline: 'none', background: '#fafafa', color: '#1a1a2e' },
   btn: { width: '100%', padding: '14px', background: 'linear-gradient(135deg,#ff6b35,#ff8c5a)', color: '#fff', border: 'none', borderRadius: 12, fontSize: '0.95rem', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 15px rgba(255,107,53,0.3)' },
 };
+

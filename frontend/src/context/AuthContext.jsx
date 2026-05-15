@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
-const API = 'http://localhost:5000/api';
+const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -83,3 +83,4 @@ export function AuthProvider({ children }) {
 
 export const useAuth = () => useContext(AuthContext);
 export { API };
+

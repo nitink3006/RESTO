@@ -30,7 +30,7 @@ const connectDB = async () => {
           storageEngine: 'ephemeralForTest' // More stable for Windows in-memory
         },
         binary: {
-          version: '6.0.5' // Specific stable version
+          version: '7.0.3' // Updated for Debian 12 (Render) compatibility
         }
       });
       

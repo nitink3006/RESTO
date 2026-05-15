@@ -22,7 +22,7 @@ export default function ManualInvoice() {
   useEffect(() => {
     if (restaurant?._id) {
       loadMenu();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       socket.on('tableUpdate', () => {
         api.getTables(restaurant._id).then(res => {
@@ -138,7 +138,7 @@ export default function ManualInvoice() {
                 <div key={item._id} className="glass-card menu-item-card" onClick={() => addItem(item)}
                   style={{ overflow: 'hidden', border: '1px solid var(--glass-border)', cursor: 'pointer', borderRadius: 10 }}>
                   <div style={{ height: 85, position: 'relative' }}>
-                    <img src={item.image ? (item.image.startsWith('http') ? item.image : `http://localhost:5000${item.image}`) : 'https://placehold.co/400x300?text=Food'} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={item.image ? (item.image.startsWith('http') ? item.image : `${import.meta.env.VITE_BACKEND_URL}${item.image}`) : 'https://placehold.co/400x300?text=Food'} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     <div style={{ position: 'absolute', top: 4, right: 4 }}><div className={`veg-indicator ${item.isVeg ? 'veg' : 'nonveg'}`} style={{ background: '#fff', padding: 1, borderRadius: 3, width: 10, height: 10 }} /></div>
                   </div>
                   <div style={{ padding: '8px 10px' }}>
@@ -326,3 +326,4 @@ function generateBillHTML(order, restaurant) {
     </div>
     </body></html>`;
 }
+

@@ -120,7 +120,7 @@ export default function RestaurantSettings() {
             <div style={{ textAlign: 'center' }}>
               {qrUrl ? (
                 <div style={{ padding: 20, background: '#fff', borderRadius: 16, display: 'inline-block', marginBottom: 16 }}>
-                  <img src={`http://localhost:5000${qrUrl}`} alt="QR Code" style={{ width: 200, height: 200 }} />
+                  <img src={`${import.meta.env.VITE_BACKEND_URL}${qrUrl}`} alt="QR Code" style={{ width: 200, height: 200 }} />
                 </div>
               ) : (
                 <div style={{ width: 240, height: 240, background: 'var(--bg-tertiary)', borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
@@ -130,7 +130,7 @@ export default function RestaurantSettings() {
               <div className="flex gap-1" style={{ justifyContent: 'center' }}>
                 <button className="btn btn-secondary btn-sm" onClick={handleRegenQR}><HiOutlineRefresh /> Regenerate</button>
                 {qrUrl && (
-                  <a href={`http://localhost:5000${qrUrl}`} download className="btn btn-primary btn-sm"><HiOutlineDownload /> Download</a>
+                  <a href={`${import.meta.env.VITE_BACKEND_URL}${qrUrl}`} download className="btn btn-primary btn-sm"><HiOutlineDownload /> Download</a>
                 )}
               </div>
             </div>
@@ -205,3 +205,4 @@ export default function RestaurantSettings() {
     </div>
   );
 }
+

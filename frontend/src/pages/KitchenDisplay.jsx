@@ -13,7 +13,7 @@ export default function KitchenDisplay() {
   useEffect(() => {
     if (restaurant?._id) {
       loadOrders();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       
       // Kitchen members join their personal room
@@ -246,3 +246,4 @@ export default function KitchenDisplay() {
     </div>
   );
 }
+

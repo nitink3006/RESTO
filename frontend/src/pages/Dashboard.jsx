@@ -13,7 +13,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (restaurant?._id) {
       loadStats();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       socket.on('tableUpdate', () => loadStats());
       return () => socket.disconnect();
@@ -229,3 +229,4 @@ export default function Dashboard() {
     </div>
   );
 }
+

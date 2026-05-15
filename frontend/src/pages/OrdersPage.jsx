@@ -15,7 +15,7 @@ export default function OrdersPage() {
   useEffect(() => {
     if (restaurant?._id) {
       loadOrders();
-      const socket = io('http://localhost:5000');
+      const socket = io(import.meta.env.VITE_BACKEND_URL);
       socket.emit('joinRestaurant', restaurant._id);
       socket.on('newOrder', () => loadOrders());
       socket.on('orderUpdate', () => loadOrders());
@@ -322,3 +322,4 @@ function generateBillHTML(order, restaurant) {
     </div>
     </body></html>`;
 }
+
