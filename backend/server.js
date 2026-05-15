@@ -1,0 +1,73 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const cors = require('cors');
+const path = require('path');
+require('dotenv').config();
+
+const connectDB = require('./config/db');
+const seedDemoData = require('./utils/seedDemo');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: ['http://localhost:5173', 'http://localhost:3000'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }
+});
+
+// Connect Database & Seed Demo Data
+connectDB().then(() => {
+  seedDemoData().catch(err => console.log('Seed skipped:', err.message));
+});
+
+// Middleware
+app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:3000'] }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Attach io to requests
+app.use((req, res, next) => { req.io = io; next(); });
+
+// Routes
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/restaurants', require('./routes/restaurants'));
+app.use('/api/menu', require('./routes/menu'));
+app.use('/api/tables', require('./routes/tables'));
+app.use('/api/orders', require('./routes/orders'));
+app.use('/api/staff', require('./routes/staff'));
+app.use('/api/analytics', require('./routes/analytics'));
+
+// Health check
+app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+
+// Socket.IO
+io.on('connection', (socket) => {
+  console.log(`🔌 Socket connected: ${socket.id}`);
+  
+  socket.on('joinRestaurant', (restaurantId) => {
+    socket.join(`restaurant_${restaurantId}`);
+    console.log(`📡 Socket ${socket.id} joined restaurant_${restaurantId}`);
+  });
+
+  socket.on('joinKitchen', (userId) => {
+    socket.join(`kitchen_${userId}`);
+    console.log(`🍳 Socket ${socket.id} joined kitchen_${userId}`);
+  });
+
+  socket.on('disconnect', () => {
+    console.log(`❌ Socket disconnected: ${socket.id}`);
+  });
+});
+
+// Error handling
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ success: false, message: 'Server Error' });
+});
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => {
+  console.log(`\n🚀 Restaurant OS Backend running on port ${PORT}`);
+  console.log(`📡 Socket.IO ready`);
+  console.log(`🌐 API: http://localhost:${PORT}/api\n`);
+});

@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build and coverage directories
+build/
+dist/
+coverage/
+.nyc_output/
+
+# Environment variables
+.env
+.env.test
+.env.development
+.env.production
+.env.local
+
+# Editor directories and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Uploads / Public assets (preventing user uploads from being tracked)
+uploads/
+public/uploads/

@@ -1,0 +1,207 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
+import toast from 'react-hot-toast';
+import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh } from 'react-icons/hi';
+
+export default function RestaurantSettings() {
+  const { restaurant, setRestaurant } = useAuth();
+  const [form, setForm] = useState(null);
+  const [qrUrl, setQrUrl] = useState('');
+  const [menuUrl, setMenuUrl] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('general');
+
+  useEffect(() => {
+    if (restaurant) {
+      setForm({
+        name: restaurant.name || '',
+        description: restaurant.description || '',
+        gstNumber: restaurant.gstNumber || '',
+        fssaiNumber: restaurant.fssaiNumber || '',
+        'contact.phone': restaurant.contact?.phone || '',
+        'contact.email': restaurant.contact?.email || '',
+        'address.street': restaurant.address?.street || '',
+        'address.city': restaurant.address?.city || '',
+        'address.state': restaurant.address?.state || '',
+        'address.pincode': restaurant.address?.pincode || '',
+        'settings.taxRate': restaurant.settings?.taxRate || 5,
+        'settings.serviceCharge': restaurant.settings?.serviceCharge || 0,
+        'settings.autoAcceptOrders': restaurant.settings?.autoAcceptOrders ?? true,
+        'settings.enableDineIn': restaurant.settings?.enableDineIn ?? true,
+        'settings.enableTakeaway': restaurant.settings?.enableTakeaway ?? true,
+        'settings.enableDelivery': restaurant.settings?.enableDelivery ?? false,
+        'settings.enableLoyalty': restaurant.settings?.enableLoyalty ?? false,
+      });
+      setQrUrl(restaurant.qrCodeUrl || '');
+      setMenuUrl(`http://localhost:5173/menu/${restaurant.slug}`);
+    }
+  }, [restaurant]);
+
+  const handleSave = async () => {
+    setLoading(true);
+    const data = {
+      name: form.name, description: form.description,
+      gstNumber: form.gstNumber, fssaiNumber: form.fssaiNumber,
+      contact: { phone: form['contact.phone'], email: form['contact.email'] },
+      address: { street: form['address.street'], city: form['address.city'], state: form['address.state'], pincode: form['address.pincode'] },
+      settings: {
+        taxRate: Number(form['settings.taxRate']),
+        serviceCharge: Number(form['settings.serviceCharge']),
+        autoAcceptOrders: form['settings.autoAcceptOrders'],
+        enableDineIn: form['settings.enableDineIn'],
+        enableTakeaway: form['settings.enableTakeaway'],
+        enableDelivery: form['settings.enableDelivery'],
+        enableLoyalty: form['settings.enableLoyalty'],
+      }
+    };
+    const res = await api.updateRestaurant(restaurant._id, data);
+    setLoading(false);
+    if (res.success) { setRestaurant(res.data); toast.success('Settings saved!'); }
+    else toast.error(res.message);
+  };
+
+  const handleRegenQR = async () => {
+    const res = await api.regenerateQR(restaurant._id);
+    if (res.success) { setQrUrl(res.data.qrCodeUrl); setMenuUrl(res.data.menuUrl); toast.success('QR regenerated!'); }
+  };
+
+  if (!form) return null;
+
+  const tabs = [
+    { id: 'general', label: '🏪 General' },
+    { id: 'qr', label: '📱 QR Code' },
+    { id: 'billing', label: '💰 Billing' },
+    { id: 'features', label: '⚙️ Features' },
+  ];
+
+  return (
+    <div className="animate-fadeIn">
+      <div className="flex-between" style={{ marginBottom: 32 }}>
+        <div>
+          <h1 className="page-title">Restaurant Settings</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Manage your restaurant configuration</p>
+        </div>
+        <button className="btn btn-primary" onClick={handleSave} disabled={loading}>
+          {loading ? 'Saving...' : '💾 Save Changes'}
+        </button>
+      </div>
+
+      <div className="flex gap-1" style={{ marginBottom: 24 }}>
+        {tabs.map(t => (
+          <button key={t.id} className={`btn ${activeTab === t.id ? 'btn-primary' : 'btn-ghost'} btn-sm`}
+            onClick={() => setActiveTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'general' && (
+        <div className="glass-card" style={{ padding: 32 }}>
+          <h3 style={{ marginBottom: 24, fontWeight: 700 }}>General Information</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+            <div className="input-group"><label>Restaurant Name</label><input className="input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
+            <div className="input-group"><label>Phone</label><input className="input" value={form['contact.phone']} onChange={e => setForm({...form, 'contact.phone': e.target.value})} /></div>
+            <div className="input-group" style={{ gridColumn: 'span 2' }}><label>Description</label><textarea className="input textarea" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
+            <div className="input-group"><label>Street Address</label><input className="input" value={form['address.street']} onChange={e => setForm({...form, 'address.street': e.target.value})} /></div>
+            <div className="input-group"><label>City</label><input className="input" value={form['address.city']} onChange={e => setForm({...form, 'address.city': e.target.value})} /></div>
+            <div className="input-group"><label>State</label><input className="input" value={form['address.state']} onChange={e => setForm({...form, 'address.state': e.target.value})} /></div>
+            <div className="input-group"><label>Pincode</label><input className="input" value={form['address.pincode']} onChange={e => setForm({...form, 'address.pincode': e.target.value})} /></div>
+            <div className="input-group"><label>GST Number</label><input className="input" value={form.gstNumber} onChange={e => setForm({...form, gstNumber: e.target.value})} /></div>
+            <div className="input-group"><label>FSSAI Number</label><input className="input" value={form.fssaiNumber} onChange={e => setForm({...form, fssaiNumber: e.target.value})} /></div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'qr' && (
+        <div className="glass-card" style={{ padding: 32 }}>
+          <h3 style={{ marginBottom: 24, fontWeight: 700 }}>📱 QR Code & Digital Menu</h3>
+          <div style={{ display: 'flex', gap: 40, flexWrap: 'wrap' }}>
+            <div style={{ textAlign: 'center' }}>
+              {qrUrl ? (
+                <div style={{ padding: 20, background: '#fff', borderRadius: 16, display: 'inline-block', marginBottom: 16 }}>
+                  <img src={`http://localhost:5000${qrUrl}`} alt="QR Code" style={{ width: 200, height: 200 }} />
+                </div>
+              ) : (
+                <div style={{ width: 240, height: 240, background: 'var(--bg-tertiary)', borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                  <HiOutlineQrcode size={60} style={{ color: 'var(--text-muted)' }} />
+                </div>
+              )}
+              <div className="flex gap-1" style={{ justifyContent: 'center' }}>
+                <button className="btn btn-secondary btn-sm" onClick={handleRegenQR}><HiOutlineRefresh /> Regenerate</button>
+                {qrUrl && (
+                  <a href={`http://localhost:5000${qrUrl}`} download className="btn btn-primary btn-sm"><HiOutlineDownload /> Download</a>
+                )}
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 250 }}>
+              <h4 style={{ marginBottom: 16, fontWeight: 600 }}>Menu Link</h4>
+              <div style={{ padding: 14, background: 'var(--bg-tertiary)', borderRadius: 12, wordBreak: 'break-all', fontSize: '0.85rem', color: 'var(--accent)', marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <span>{menuUrl}</span>
+                <button className="btn btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }} onClick={() => { navigator.clipboard.writeText(menuUrl); toast.success('Link copied!'); }}>📋 Copy</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                <a href={menuUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" style={{ flex: 1, textAlign: 'center', textDecoration: 'none' }}>
+                  👁️ Preview Customer Menu
+                </a>
+              </div>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.7 }}>
+                🪑 Print this QR code and place it on each table<br/>
+                📱 Customers scan → Enter name, phone, table → Browse menu → Order<br/>
+                🔔 Orders appear instantly on Kitchen Display and Orders page<br/>
+                💡 One universal QR code works for all tables
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'billing' && (
+        <div className="glass-card" style={{ padding: 32 }}>
+          <h3 style={{ marginBottom: 24, fontWeight: 700 }}>💰 Billing & Tax Settings</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, maxWidth: 500 }}>
+            <div className="input-group"><label>Tax Rate (%)</label><input className="input" type="number" value={form['settings.taxRate']} onChange={e => setForm({...form, 'settings.taxRate': e.target.value})} /></div>
+            <div className="input-group"><label>Service Charge (%)</label><input className="input" type="number" value={form['settings.serviceCharge']} onChange={e => setForm({...form, 'settings.serviceCharge': e.target.value})} /></div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'features' && (
+        <div className="glass-card" style={{ padding: 32 }}>
+          <h3 style={{ marginBottom: 24, fontWeight: 700 }}>⚙️ Feature Toggles</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {[
+              { key: 'settings.autoAcceptOrders', label: 'Auto Accept Orders', desc: 'Automatically confirm new orders' },
+              { key: 'settings.enableDineIn', label: 'Dine-In Ordering', desc: 'Accept dine-in orders' },
+              { key: 'settings.enableTakeaway', label: 'Takeaway Orders', desc: 'Accept takeaway orders' },
+              { key: 'settings.enableDelivery', label: 'Delivery Orders', desc: 'Accept delivery orders' },
+              { key: 'settings.enableLoyalty', label: 'Loyalty Program', desc: 'Enable customer loyalty points' },
+            ].map(toggle => (
+              <div key={toggle.key} className="flex-between" style={{ padding: '14px 20px', background: 'var(--bg-tertiary)', borderRadius: 12 }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{toggle.label}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{toggle.desc}</div>
+                </div>
+                <button
+                  style={{
+                    width: 50, height: 28, borderRadius: 14, border: 'none', cursor: 'pointer',
+                    background: form[toggle.key] ? 'var(--accent)' : 'var(--bg-elevated)',
+                    position: 'relative', transition: 'var(--transition-base)'
+                  }}
+                  onClick={() => setForm({...form, [toggle.key]: !form[toggle.key]})}>
+                  <div style={{
+                    width: 22, height: 22, borderRadius: '50%', background: '#fff',
+                    position: 'absolute', top: 3,
+                    left: form[toggle.key] ? 25 : 3,
+                    transition: 'var(--transition-base)',
+                    boxShadow: '0 1px 4px rgba(0,0,0,0.3)'
+                  }} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
