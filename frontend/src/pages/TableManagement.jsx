@@ -5,6 +5,13 @@ import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload } from 'react-icons/hi';
 
+const statusColors = {
+  available: { bg: 'rgba(0,230,118,0.08)', border: 'rgba(0,230,118,0.4)', text: '#00e676', dot: '#00e676' },
+  occupied: { bg: 'rgba(255,107,53,0.08)', border: 'rgba(255,107,53,0.4)', text: '#ff6b35', dot: '#ff6b35' },
+  reserved: { bg: 'rgba(255,193,7,0.08)', border: 'rgba(255,193,7,0.4)', text: '#ffc107', dot: '#ffc107' },
+  maintenance: { bg: 'rgba(255,23,68,0.08)', border: 'rgba(255,23,68,0.4)', text: '#ff1744', dot: '#ff1744' },
+};
+
 export default function TableManagement() {
   const { restaurant } = useAuth();
   const [tables, setTables] = useState([]);
@@ -81,14 +88,7 @@ export default function TableManagement() {
       toast.error(res.message || 'Failed to update status');
     }
   };
-
-  const statusColors = {
-    available: { bg: 'rgba(0,230,118,0.08)', border: 'rgba(0,230,118,0.4)', text: '#00e676', dot: '#00e676' },
-    occupied: { bg: 'rgba(255,107,53,0.08)', border: 'rgba(255,107,53,0.4)', text: '#ff6b35', dot: '#ff6b35' },
-    reserved: { bg: 'rgba(255,193,7,0.08)', border: 'rgba(255,193,7,0.4)', text: '#ffc107', dot: '#ffc107' },
-    maintenance: { bg: 'rgba(255,23,68,0.08)', border: 'rgba(255,23,68,0.4)', text: '#ff1744', dot: '#ff1744' },
-  };
-
+  
   if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
 
   const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };

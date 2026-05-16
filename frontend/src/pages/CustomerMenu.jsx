@@ -41,7 +41,7 @@ export default function CustomerMenu() {
     socket.emit('joinRestaurant', restaurant._id);
 
     const handleTableUpdate = () => {
-      api.getTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
+      api.getAvailableTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
     };
     
     const handleMenuUpdate = () => {
@@ -74,7 +74,7 @@ export default function CustomerMenu() {
       const res = await api.getRestaurantBySlug(slug);
       if (res.success) {
         setRestaurant(res.data);
-        const [menuRes, tableRes] = await Promise.all([api.getFullMenu(res.data._id), api.getTables(res.data._id)]);
+        const [menuRes, tableRes] = await Promise.all([api.getFullMenu(res.data._id), api.getAvailableTables(res.data._id)]);
         if (menuRes.success) { setMenu(menuRes.data); if (menuRes.data.length > 0) setActiveCategory(menuRes.data[0]._id); }
         if (tableRes.success) {
           setTables(tableRes.data);
