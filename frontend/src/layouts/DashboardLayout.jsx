@@ -2,7 +2,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
 import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup } from 'react-icons/hi';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 
 export default function DashboardLayout() {
@@ -11,26 +11,31 @@ export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
-    if (restaurant?._id) {
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      
-      socket.on('newOrder', (data) => {
+    if (socket) {
+      const handleNewOrder = (data) => {
         toast.success(`New Order Received! #${data?.orderNumber || ''}`, { icon: '🔔' });
         setUnreadCount(prev => prev + 1);
-      });
+      };
 
-      socket.on('orderUpdate', (data) => {
+      const handleOrderUpdate = (data) => {
         if (data?.status === 'ready') {
           toast.success(`Order #${data?.orderNumber || ''} is Ready!`, { icon: '✅' });
           setUnreadCount(prev => prev + 1);
         }
-      });
+      };
 
-      return () => socket.disconnect();
+      socket.on('newOrder', handleNewOrder);
+      socket.on('orderUpdate', handleOrderUpdate);
+
+      return () => {
+        socket.off('newOrder', handleNewOrder);
+        socket.off('orderUpdate', handleOrderUpdate);
+      };
     }
-  }, [restaurant]);
+  }, [socket]);
 
   const handleLogout = () => { logout(); navigate('/login'); };
 

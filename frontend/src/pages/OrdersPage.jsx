@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineX, HiOutlineCash, HiOutlineRefresh } from 'react-icons/hi';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 
 export default function OrdersPage() {
   const { restaurant } = useAuth();
@@ -12,16 +12,25 @@ export default function OrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadOrders();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      socket.on('newOrder', () => loadOrders());
-      socket.on('orderUpdate', () => loadOrders());
-      return () => socket.disconnect();
     }
   }, [restaurant]);
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => loadOrders();
+      socket.on('newOrder', handleUpdate);
+      socket.on('orderUpdate', handleUpdate);
+      return () => {
+        socket.off('newOrder', handleUpdate);
+        socket.off('orderUpdate', handleUpdate);
+      };
+    }
+  }, [socket]);
 
   const loadOrders = async () => {
     const res = await api.getOrders(restaurant._id);

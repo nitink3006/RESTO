@@ -3,19 +3,35 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh } from 'react-icons/hi';
+import { useSocket } from '../context/SocketContext';
 
 export default function RestaurantSettings() {
-  const { restaurant, setRestaurant } = useAuth();
+  const { restaurant, setRestaurant, fetchUser } = useAuth();
   const [form, setForm] = useState(null);
   const [qrUrl, setQrUrl] = useState('');
   const [menuUrl, setMenuUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('general');
 
+  const { socket } = useSocket();
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => {
+        if (fetchUser) fetchUser();
+      };
+      socket.on('restaurantUpdate', handleUpdate);
+      return () => {
+        socket.off('restaurantUpdate', handleUpdate);
+      };
+    }
+  }, [socket, fetchUser]);
+
   useEffect(() => {
     if (restaurant) {
       setForm({
         name: restaurant.name || '',
+        slug: restaurant.slug || '',
         description: restaurant.description || '',
         gstNumber: restaurant.gstNumber || '',
         fssaiNumber: restaurant.fssaiNumber || '',
@@ -41,7 +57,7 @@ export default function RestaurantSettings() {
   const handleSave = async () => {
     setLoading(true);
     const data = {
-      name: form.name, description: form.description,
+      name: form.name, slug: form.slug, description: form.description,
       gstNumber: form.gstNumber, fssaiNumber: form.fssaiNumber,
       contact: { phone: form['contact.phone'], email: form['contact.email'] },
       address: { street: form['address.street'], city: form['address.city'], state: form['address.state'], pincode: form['address.pincode'] },
@@ -101,6 +117,7 @@ export default function RestaurantSettings() {
           <h3 style={{ marginBottom: 24, fontWeight: 700 }}>General Information</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
             <div className="input-group"><label>Restaurant Name</label><input className="input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
+            <div className="input-group"><label>Custom URL Slug (e.g. my-restaurant)</label><input className="input" value={form.slug} onChange={e => setForm({...form, slug: e.target.value})} placeholder="my-restaurant-name" /></div>
             <div className="input-group"><label>Phone</label><input className="input" value={form['contact.phone']} onChange={e => setForm({...form, 'contact.phone': e.target.value})} /></div>
             <div className="input-group" style={{ gridColumn: 'span 2' }}><label>Description</label><textarea className="input textarea" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
             <div className="input-group"><label>Street Address</label><input className="input" value={form['address.street']} onChange={e => setForm({...form, 'address.street': e.target.value})} /></div>

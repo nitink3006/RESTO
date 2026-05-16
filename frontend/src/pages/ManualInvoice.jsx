@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineTrash, HiOutlinePrinter, HiOutlineSave } from 'react-icons/hi';
 
 export default function ManualInvoice() {
@@ -19,19 +19,27 @@ export default function ManualInvoice() {
   const [vegOnly, setVegOnly] = useState(false);
   const [orderType, setOrderType] = useState('takeaway');
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadMenu();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      socket.on('tableUpdate', () => {
+    }
+  }, [restaurant]);
+
+  useEffect(() => {
+    if (socket && restaurant?._id) {
+      const handleTableUpdate = () => {
         api.getTables(restaurant._id).then(res => {
           if (res.success) setTables(res.data.filter(t => t.status === 'available'));
         });
-      });
-      return () => socket.disconnect();
+      };
+      socket.on('tableUpdate', handleTableUpdate);
+      return () => {
+        socket.off('tableUpdate', handleTableUpdate);
+      };
     }
-  }, [restaurant]);
+  }, [socket, restaurant]);
 
   const loadMenu = async () => {
     const [mRes, tRes] = await Promise.all([

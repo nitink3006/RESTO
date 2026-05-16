@@ -15,8 +15,20 @@ const io = new Server(server, {
 });
 
 // Connect Database & Seed Demo Data
-connectDB().then(() => {
-  seedDemoData().catch(err => console.log('Seed skipped:', err.message));
+connectDB().then(async () => {
+  await seedDemoData().catch(err => console.log('Seed skipped:', err.message));
+  
+  // Initialize the demo restaurant with the specific requested slug
+  try {
+    const Restaurant = require('./models/Restaurant');
+    const demoResto = await Restaurant.findOne({ name: 'The Spice Kitchen' });
+    if (demoResto) {
+       demoResto.slug = 'the-spice-kitchen';
+       await demoResto.save();
+    }
+  } catch (e) {
+    console.error('Manual slug fix failed:', e.message);
+  }
 });
 
 // Middleware

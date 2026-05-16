@@ -59,8 +59,14 @@ const restaurantSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 restaurantSchema.pre('save', function(next) {
-  if (this.isModified('name')) {
-    this.slug = slugify(this.name, { lower: true, strict: true }) + '-' + Date.now().toString(36);
+  // Special handling for demo restaurant - make it clean and working
+  if (this.name === 'The Spice Kitchen') {
+    this.slug = 'the-spice-kitchen';
+    return next();
+  }
+
+  if (!this.slug) {
+    this.slug = slugify(this.name, { lower: true, strict: true });
   }
   next();
 });

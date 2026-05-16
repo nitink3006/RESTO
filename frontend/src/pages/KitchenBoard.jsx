@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 import { HiOutlineRefresh, HiOutlineSwitchHorizontal, HiOutlineX, HiOutlineClock, HiOutlineFire, HiOutlineCheckCircle, HiOutlineLightningBolt } from 'react-icons/hi';
 
@@ -13,18 +13,28 @@ export default function KitchenBoard() {
   const [reassignModal, setReassignModal] = useState(null);
   const [kitchenStaff, setKitchenStaff] = useState([]);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadBoard();
       loadKitchenStaff();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      socket.on('newOrder', () => loadBoard());
-      socket.on('orderUpdate', () => loadBoard());
-      socket.on('orderReassigned', () => loadBoard());
-      return () => socket.disconnect();
     }
   }, [restaurant]);
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => loadBoard();
+      socket.on('newOrder', handleUpdate);
+      socket.on('orderUpdate', handleUpdate);
+      socket.on('orderReassigned', handleUpdate);
+      return () => {
+        socket.off('newOrder', handleUpdate);
+        socket.off('orderUpdate', handleUpdate);
+        socket.off('orderReassigned', handleUpdate);
+      };
+    }
+  }, [socket]);
 
   // Auto refresh every 30s
   useEffect(() => {

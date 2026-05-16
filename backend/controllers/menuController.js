@@ -12,6 +12,7 @@ exports.createCategory = async (req, res) => {
       restaurantId: req.params.restaurantId,
       displayOrder: req.body.displayOrder || count
     });
+    if (req.io) req.io.to(`restaurant_${req.params.restaurantId}`).emit('menuUpdate');
     res.status(201).json({ success: true, data: category });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -36,6 +37,7 @@ exports.updateCategory = async (req, res) => {
   try {
     const category = await MenuCategory.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    if (req.io) req.io.to(`restaurant_${category.restaurantId}`).emit('menuUpdate');
     res.json({ success: true, data: category });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -45,7 +47,8 @@ exports.updateCategory = async (req, res) => {
 // @desc    Delete category
 exports.deleteCategory = async (req, res) => {
   try {
-    await MenuCategory.findByIdAndUpdate(req.params.id, { isActive: false });
+    const category = await MenuCategory.findByIdAndUpdate(req.params.id, { isActive: false });
+    if (req.io && category) req.io.to(`restaurant_${category.restaurantId}`).emit('menuUpdate');
     res.json({ success: true, message: 'Category removed' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -62,6 +65,7 @@ exports.createMenuItem = async (req, res) => {
       restaurantId: req.params.restaurantId,
       image: req.file ? `/uploads/${req.file.filename}` : req.body.image || ''
     });
+    if (req.io) req.io.to(`restaurant_${req.params.restaurantId}`).emit('menuUpdate');
     res.status(201).json({ success: true, data: item });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -91,6 +95,7 @@ exports.updateMenuItem = async (req, res) => {
     if (req.file) req.body.image = `/uploads/${req.file.filename}`;
     const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
+    if (req.io) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
     res.json({ success: true, data: item });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -104,6 +109,7 @@ exports.toggleAvailability = async (req, res) => {
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
     item.isAvailable = !item.isAvailable;
     await item.save();
+    if (req.io) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
     res.json({ success: true, data: item });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -113,7 +119,8 @@ exports.toggleAvailability = async (req, res) => {
 // @desc    Delete menu item
 exports.deleteMenuItem = async (req, res) => {
   try {
-    await MenuItem.findByIdAndUpdate(req.params.id, { isActive: false });
+    const item = await MenuItem.findByIdAndUpdate(req.params.id, { isActive: false });
+    if (req.io && item) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
     res.json({ success: true, message: 'Item removed' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

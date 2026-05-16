@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 
 export default function KitchenDisplay() {
@@ -10,39 +10,54 @@ export default function KitchenDisplay() {
   const [loading, setLoading] = useState(true);
   const isKitchenMember = user?.role === 'kitchen';
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadOrders();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      
-      // Kitchen members join their personal room
-      if (isKitchenMember && user?._id) {
-        socket.emit('joinKitchen', user._id);
-        
-        socket.on('kitchenOrderAssigned', (order) => {
-          playAlert();
-          toast('🔔 New Order Assigned!', { icon: '🍳', duration: 5000 });
-          loadOrders();
-        });
+    }
+  }, [restaurant]);
 
-        socket.on('kitchenOrderRemoved', ({ orderId }) => {
-          setOrders(prev => prev.filter(o => o._id !== orderId));
-          toast('Order reassigned to another member', { icon: '🔄' });
-        });
+  useEffect(() => {
+    if (socket) {
+      const handleKitchenAssigned = () => {
+        playAlert();
+        toast('🔔 New Order Assigned!', { icon: '🍳', duration: 5000 });
+        loadOrders();
+      };
+      const handleKitchenRemoved = ({ orderId }) => {
+        setOrders(prev => prev.filter(o => o._id !== orderId));
+        toast('Order reassigned to another member', { icon: '🔄' });
+      };
+      const handleNewOrder = () => {
+        playAlert();
+        toast('🔔 New Order!', { icon: '🍳', duration: 5000 });
+        loadOrders();
+      };
+      const handleUpdate = () => loadOrders();
+
+      if (isKitchenMember && user?._id) {
+        socket.on('kitchenOrderAssigned', handleKitchenAssigned);
+        socket.on('kitchenOrderRemoved', handleKitchenRemoved);
       } else {
-        socket.on('newOrder', (order) => {
-          playAlert();
-          toast('🔔 New Order!', { icon: '🍳', duration: 5000 });
-          loadOrders();
-        });
+        socket.on('newOrder', handleNewOrder);
       }
       
-      socket.on('orderUpdate', () => loadOrders());
-      socket.on('orderReassigned', () => loadOrders());
-      return () => socket.disconnect();
+      socket.on('orderUpdate', handleUpdate);
+      socket.on('orderReassigned', handleUpdate);
+
+      return () => {
+        if (isKitchenMember && user?._id) {
+          socket.off('kitchenOrderAssigned', handleKitchenAssigned);
+          socket.off('kitchenOrderRemoved', handleKitchenRemoved);
+        } else {
+          socket.off('newOrder', handleNewOrder);
+        }
+        socket.off('orderUpdate', handleUpdate);
+        socket.off('orderReassigned', handleUpdate);
+      };
     }
-  }, [restaurant, user]);
+  }, [socket, isKitchenMember, user]);
 
   const loadOrders = async () => {
     let res;

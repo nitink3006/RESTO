@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { HiOutlineCurrencyRupee, HiOutlineShoppingBag, HiOutlineUsers, HiOutlineTrendingUp, HiOutlineClipboardList } from 'react-icons/hi';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 
 export default function Dashboard() {
   const { restaurant } = useAuth();
@@ -10,16 +10,25 @@ export default function Dashboard() {
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadStats();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      socket.on('tableUpdate', () => loadStats());
-      return () => socket.disconnect();
+    } else {
+      setLoading(false);
     }
-    else setLoading(false);
   }, [restaurant]);
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => loadStats();
+      socket.on('tableUpdate', handleUpdate);
+      return () => {
+        socket.off('tableUpdate', handleUpdate);
+      };
+    }
+  }, [socket]);
 
   const loadStats = async () => {
     try {

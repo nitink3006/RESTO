@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineEye, HiOutlineEyeOff, HiOutlineX } from 'react-icons/hi';
+import { useSocket } from '../context/SocketContext';
 
 export default function MenuManagement() {
   const { restaurant } = useAuth();
@@ -13,7 +14,19 @@ export default function MenuManagement() {
   const [editData, setEditData] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const { socket } = useSocket();
+
   useEffect(() => { if (restaurant?._id) loadData(); }, [restaurant]);
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => loadData();
+      socket.on('menuUpdate', handleUpdate);
+      return () => {
+        socket.off('menuUpdate', handleUpdate);
+      };
+    }
+  }, [socket]);
 
   const loadData = async () => {
     const [catRes, itemRes] = await Promise.all([

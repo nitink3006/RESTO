@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext';
 import DashboardLayout from './layouts/DashboardLayout';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -65,8 +66,10 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
-        <Toaster position="top-right" toastOptions={{ className: 'toast-custom', duration: 3000 }} />
+        <SocketProvider>
+          <AppRoutes />
+          <Toaster position="top-right" toastOptions={{ className: 'toast-custom', duration: 3000 }} />
+        </SocketProvider>
       </AuthProvider>
     </BrowserRouter>
   );

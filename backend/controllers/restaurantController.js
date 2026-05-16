@@ -46,8 +46,12 @@ exports.getRestaurant = async (req, res) => {
 // @route   GET /api/restaurants/slug/:slug
 exports.getRestaurantBySlug = async (req, res) => {
   try {
-    const restaurant = await Restaurant.findOne({ slug: req.params.slug, isActive: true });
-    if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
+    const { slug } = req.params;
+    const restaurant = await Restaurant.findOne({ slug: slug, isActive: true });
+    if (!restaurant) {
+      console.log(`❌ Restaurant not found for slug: ${slug}`);
+      return res.status(404).json({ success: false, message: 'Restaurant not found' });
+    }
     res.json({ success: true, data: restaurant });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -63,8 +67,20 @@ exports.updateRestaurant = async (req, res) => {
     if (restaurant.ownerId.toString() !== req.user._id.toString() && req.user.role !== 'superadmin') {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
+    const isSlugModified = req.body.slug && req.body.slug !== restaurant.slug;
+    
     Object.assign(restaurant, req.body);
+    
+    if (isSlugModified) {
+      const QRCode = require('qrcode');
+      const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+      const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
+      const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+      restaurant.qrCodeUrl = qrDataUrl;
+    }
+
     await restaurant.save();
+    if (req.io) req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
     res.json({ success: true, data: restaurant });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -102,6 +118,8 @@ exports.regenerateQR = async (req, res) => {
     const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
     restaurant.qrCodeUrl = qrDataUrl;
     await restaurant.save();
+
+    if (req.io) req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
 
     res.json({ success: true, data: { qrCodeUrl: restaurant.qrCodeUrl, menuUrl } });
   } catch (error) {

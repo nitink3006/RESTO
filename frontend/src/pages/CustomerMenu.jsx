@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 
 export default function CustomerMenu() {
   const { slug } = useParams();
@@ -32,21 +32,42 @@ export default function CustomerMenu() {
     }
   }, [slug]);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
-    if (!restaurant?._id) return;
-    const socket = io(import.meta.env.VITE_BACKEND_URL);
+    if (!restaurant?._id || !socket) return;
+    
+    // Explicitly join the restaurant room since CustomerMenu is public and AuthContext doesn't know the restaurant yet
     socket.emit('joinRestaurant', restaurant._id);
-    socket.on('newOrder', () => loadData());
-    socket.on('orderUpdate', (data) => {
+
+    const handleTableUpdate = () => {
+      api.getTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
+    };
+    
+    const handleMenuUpdate = () => {
+      api.getFullMenu(restaurant._id).then(res => { if (res.success) setMenu(res.data); });
+    };
+
+    const handleRestaurantUpdate = () => {
+      api.getRestaurantBySlug(slug).then(res => { if (res.success) setRestaurant(res.data); });
+    };
+
+    const handleOrderUpdate = (data) => {
       if (placedOrder && data?.orderId === placedOrder._id) refreshOrder(placedOrder._id);
-    });
-    socket.on('tableUpdate', () => {
-      if (restaurant) {
-        api.getTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
-      }
-    });
-    return () => socket.disconnect();
-  }, [restaurant, placedOrder]);
+    };
+    
+    socket.on('tableUpdate', handleTableUpdate);
+    socket.on('menuUpdate', handleMenuUpdate);
+    socket.on('restaurantUpdate', handleRestaurantUpdate);
+    socket.on('orderUpdate', handleOrderUpdate);
+    
+    return () => {
+      socket.off('tableUpdate', handleTableUpdate);
+      socket.off('menuUpdate', handleMenuUpdate);
+      socket.off('restaurantUpdate', handleRestaurantUpdate);
+      socket.off('orderUpdate', handleOrderUpdate);
+    };
+  }, [restaurant, placedOrder, socket]);
 
   const loadRestaurant = async () => {
     try {

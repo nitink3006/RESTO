@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { io } from 'socket.io-client';
+import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload } from 'react-icons/hi';
 
 export default function TableManagement() {
@@ -14,17 +14,27 @@ export default function TableManagement() {
   const [selectedTable, setSelectedTable] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const { socket } = useSocket();
+
   useEffect(() => {
     if (restaurant?._id) {
       loadData();
-      const socket = io(import.meta.env.VITE_BACKEND_URL);
-      socket.emit('joinRestaurant', restaurant._id);
-      socket.on('newOrder', () => loadData());
-      socket.on('orderUpdate', () => loadData());
-      socket.on('tableUpdate', () => loadData());
-      return () => socket.disconnect();
     }
   }, [restaurant]);
+
+  useEffect(() => {
+    if (socket) {
+      const handleUpdate = () => loadData();
+      socket.on('newOrder', handleUpdate);
+      socket.on('orderUpdate', handleUpdate);
+      socket.on('tableUpdate', handleUpdate);
+      return () => {
+        socket.off('newOrder', handleUpdate);
+        socket.off('orderUpdate', handleUpdate);
+        socket.off('tableUpdate', handleUpdate);
+      };
+    }
+  }, [socket]);
 
   const loadData = async () => {
     const [tRes, oRes, mRes] = await Promise.all([
