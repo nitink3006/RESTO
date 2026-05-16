@@ -15,12 +15,10 @@ exports.createRestaurant = async (req, res) => {
     const restaurant = await Restaurant.create({ ...req.body, ownerId: req.user._id });
 
     // Generate QR Code
-    const qrDir = path.join(__dirname, '../uploads/qr');
-    if (!fs.existsSync(qrDir)) fs.mkdirSync(qrDir, { recursive: true });
-    const menuUrl = `${req.protocol}://${req.get('host')}/menu/${restaurant.slug}`;
-    const qrPath = path.join(qrDir, `${restaurant.slug}.png`);
-    await QRCode.toFile(qrPath, menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
-    restaurant.qrCodeUrl = `/uploads/qr/${restaurant.slug}.png`;
+    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+    const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
+    const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+    restaurant.qrCodeUrl = qrDataUrl;
     await restaurant.save();
 
     // Link user to restaurant
@@ -99,13 +97,10 @@ exports.regenerateQR = async (req, res) => {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
 
-    const qrDir = path.join(__dirname, '../uploads/qr');
-    if (!fs.existsSync(qrDir)) fs.mkdirSync(qrDir, { recursive: true });
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
     const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
-    const qrPath = path.join(qrDir, `${restaurant.slug}.png`);
-    await QRCode.toFile(qrPath, menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
-    restaurant.qrCodeUrl = `/uploads/qr/${restaurant.slug}.png`;
+    const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+    restaurant.qrCodeUrl = qrDataUrl;
     await restaurant.save();
 
     res.json({ success: true, data: { qrCodeUrl: restaurant.qrCodeUrl, menuUrl } });

@@ -39,13 +39,10 @@ const seedDemoData = async () => {
   });
 
   // Generate QR
-  const qrDir = path.join(__dirname, '../uploads/qr');
-  if (!fs.existsSync(qrDir)) fs.mkdirSync(qrDir, { recursive: true });
-  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
   const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
-  const qrPath = path.join(qrDir, `${restaurant.slug}.png`);
-  await QRCode.toFile(qrPath, menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
-  restaurant.qrCodeUrl = `/uploads/qr/${restaurant.slug}.png`;
+  const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+  restaurant.qrCodeUrl = qrDataUrl;
   await restaurant.save();
 
   owner.restaurantId = restaurant._id;
