@@ -36,6 +36,7 @@ export const api = {
   // Tables
   getTables: (rid) => fetch(`${API}/tables/${rid}`, { headers: getHeaders() }).then(r => r.json()),
   getAvailableTables: (rid) => fetch(`${API}/tables/${rid}/available`).then(r => r.json()),
+  getPublicTable: (id) => fetch(`${API}/tables/public/${id}`).then(r => r.json()),
   createTable: (rid, data) => fetch(`${API}/tables/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
   updateTable: (id, data) => fetch(`${API}/tables/${id}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
   updateTableStatus: (id, data) => fetch(`${API}/tables/${id}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),

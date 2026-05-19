@@ -18,6 +18,7 @@ exports.getTables = async (req, res) => {
   try {
     let tables = await Table.find({ restaurantId: req.params.restaurantId, isActive: true })
       .populate('currentOrderId')
+      .populate('assignedWaiter', 'name email role')
       .sort('tableNumber');
     
     // Sync logic: Ensure tables with active orders and customer data are marked occupied
@@ -120,8 +121,22 @@ exports.getAvailableTables = async (req, res) => {
       restaurantId: req.params.restaurantId,
       isActive: true,
       status: 'available'
-    }).select('tableNumber capacity floor section status');
+    }).select('tableNumber capacity floor section status assignedWaiter')
+      .populate('assignedWaiter', 'name');
     res.json({ success: true, data: tables });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Get public table details
+exports.getPublicTable = async (req, res) => {
+  try {
+    const table = await Table.findById(req.params.id)
+      .select('tableNumber capacity status assignedWaiter')
+      .populate('assignedWaiter', 'name');
+    if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
+    res.json({ success: true, data: table });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

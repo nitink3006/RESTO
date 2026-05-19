@@ -133,6 +133,15 @@ exports.createOrder = async (req, res) => {
     // Smart auto-assign to best available kitchen member
     const assignedTo = await findBestKitchenMember(restaurantId);
 
+    // Auto-assign waiter from table if assigned
+    let createdBy = req.user?._id;
+    if (tableId) {
+      const table = await Table.findById(tableId);
+      if (table && table.assignedWaiter) {
+        createdBy = table.assignedWaiter;
+      }
+    }
+
     const order = await Order.create({
       restaurantId, 
       customerId: customer?._id, 
@@ -146,7 +155,7 @@ exports.createOrder = async (req, res) => {
       paymentStatus: paymentStatus || 'unpaid',
       paymentMethod: paymentMethod || '',
       waiterNotes: waiterNotes || '', 
-      createdBy: req.user?._id,
+      createdBy,
       estimatedPrepTime: 15,
       assignedTo: assignedTo,
       assignedAt: assignedTo ? new Date() : null

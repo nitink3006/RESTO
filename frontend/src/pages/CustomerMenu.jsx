@@ -31,6 +31,7 @@ export default function CustomerMenu() {
   }, [slug]);
 
   const [tableIdFromQR, setTableIdFromQR] = useState(null);
+  const [scannedTable, setScannedTable] = useState(null);
 
   const { socket } = useSocket();
 
@@ -78,18 +79,16 @@ export default function CustomerMenu() {
         if (menuRes.success) { setMenu(menuRes.data); if (menuRes.data.length > 0) setActiveCategory(menuRes.data[0]._id); }
         if (tableRes.success) {
           setTables(tableRes.data);
-          // If tableId was in URL (from QR scan), find its tableNumber
+          // If tableId was in URL (from QR scan), find details and tableNumber
           const params = new URLSearchParams(window.location.search);
           const tid = params.get('tableId');
-          const tableNum = params.get('tableNumber');
-          if (tid && tableNum) {
-            // We already have both from the QR URL, set them directly
-            setCustomer(prev => ({ ...prev, tableNumber: tableNum }));
-            setTableIdFromQR(tid);
-          } else if (tid) {
-            // Only tableId, try to find tableNumber from loaded tables
-            const tbl = tableRes.data.find(t => t._id === tid);
-            if (tbl) setCustomer(prev => ({ ...prev, tableNumber: tbl.tableNumber }));
+          if (tid) {
+            const tPublicRes = await api.getPublicTable(tid);
+            if (tPublicRes.success) {
+              setScannedTable(tPublicRes.data);
+              setCustomer(prev => ({ ...prev, tableNumber: tPublicRes.data.tableNumber }));
+              setTableIdFromQR(tid);
+            }
           }
         }
       }
@@ -291,6 +290,11 @@ export default function CustomerMenu() {
                 >
                   <span style={{ fontSize: '1.2rem', fontWeight: 800, color: String(customer.tableNumber) === String(t.tableNumber) ? '#ff6b35' : '#1a1a2e' }}>{t.tableNumber}</span>
                   <span style={{ fontSize: '0.65rem', color: '#888' }}>{t.capacity} seats</span>
+                  {t.assignedWaiter && (
+                    <span style={{ fontSize: '0.58rem', color: '#ff6b35', whiteSpace: 'nowrap', marginTop: 2 }}>
+                      💁‍♂️ {t.assignedWaiter.name?.split(' ')[0] || t.assignedWaiter}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -313,12 +317,20 @@ export default function CustomerMenu() {
   // MENU VIEW
   const filtered = menu.map(c => ({ ...c, items: (c.items || []).filter(it => (!vegOnly || it.isVeg) && (!searchQuery || it.name.toLowerCase().includes(searchQuery.toLowerCase()))) }));
 
+  const currentTable = scannedTable || tables.find(t => String(t.tableNumber) === String(customer.tableNumber)) || tables.find(t => t._id === tableIdFromQR);
+  const assignedWaiterName = currentTable?.assignedWaiter?.name || currentTable?.assignedWaiter;
+
   return (
     <div style={S.page}><Toaster />
       {/* Header */}
       <div style={{ padding: '12px 16px', background: '#fff', borderBottom: '1px solid #eee', position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg,#ff6b35,#ff8c5a)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', fontWeight: 800, color: '#fff' }}>{restaurant.name?.charAt(0)}</div>
-        <div><div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#1a1a2e' }}>{restaurant.name}</div><div style={{ fontSize: '0.68rem', color: '#888' }}>👋 Hi, {customer.name} • Table {customer.tableNumber}</div></div>
+        <div>
+          <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#1a1a2e' }}>{restaurant.name}</div>
+          <div style={{ fontSize: '0.68rem', color: '#888' }}>
+            👋 Hi, {customer.name} • Table {customer.tableNumber} {assignedWaiterName ? `• 💁‍♂️ Waiter: ${assignedWaiterName.split(' ')[0]}` : ''}
+          </div>
+        </div>
       </div>
 
       {/* Search */}

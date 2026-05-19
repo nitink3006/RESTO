@@ -43,15 +43,21 @@ export default function TableManagement() {
     }
   }, [socket]);
 
+  const [waiters, setWaiters] = useState([]);
+
   const loadData = async () => {
-    const [tRes, oRes, mRes] = await Promise.all([
+    const [tRes, oRes, mRes, sRes] = await Promise.all([
       api.getTables(restaurant._id),
       api.getOrders(restaurant._id),
-      api.getFullMenu(restaurant._id)
+      api.getFullMenu(restaurant._id),
+      api.getStaff(restaurant._id)
     ]);
     if (tRes.success) setTables(tRes.data);
     if (oRes.success) setOrders(oRes.data.filter(o => !['completed','cancelled'].includes(o.status)));
     if (mRes.success) setMenu(mRes.data);
+    if (sRes.success) {
+      setWaiters(sRes.data.filter(s => ['waiter', 'staff'].includes(s.role)));
+    }
     setLoading(false);
   };
 
@@ -86,6 +92,17 @@ export default function TableManagement() {
       if (selectedTable?._id === tableId) setSelectedTable(null);
     } else {
       toast.error(res.message || 'Failed to update status');
+    }
+  };
+
+  const handleAssignWaiter = async (tableId, waiterId) => {
+    const res = await api.updateTable(tableId, { assignedWaiter: waiterId || null });
+    if (res.success) {
+      toast.success('Waiter assignment updated!');
+      loadData();
+      setSelectedTable(prev => prev?._id === tableId ? { ...prev, assignedWaiter: waiters.find(w => w._id === waiterId) || null } : prev);
+    } else {
+      toast.error(res.message || 'Failed to assign waiter');
     }
   };
   
@@ -132,6 +149,12 @@ export default function TableManagement() {
                 <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: `${sc.dot}20`, color: sc.text }}>
                   {table.status}
                 </span>
+
+                {table.assignedWaiter && !order && (
+                  <div style={{ marginTop: 8, fontSize: '0.72rem', color: '#ff6b35', fontWeight: 600 }}>
+                    💁‍♂️ Waiter: {table.assignedWaiter.name?.split(' ')[0] || table.assignedWaiter}
+                  </div>
+                )}
                 
                 {/* Maintenance Action */}
                 {table.status === 'maintenance' && (
@@ -160,9 +183,9 @@ export default function TableManagement() {
                             👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
                           </div>
                         )}
-                        {order.createdBy && (
+                        {(order.createdBy || table.assignedWaiter) && (
                           <div style={{ fontSize: '0.65rem', color: '#ff6b35', fontWeight: 600, background: 'rgba(255, 107, 53, 0.1)', padding: '2px 6px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                            💁‍♂️ {order.createdBy.name?.split(' ')[0]}
+                            💁‍♂️ {(order.createdBy?.name || table.assignedWaiter?.name || order.createdBy || table.assignedWaiter)?.split(' ')[0]}
                           </div>
                         )}
                       </div>
@@ -193,6 +216,8 @@ export default function TableManagement() {
           table={selectedTable}
           order={getTableOrder(selectedTable)}
           restaurant={restaurant}
+          waiters={waiters}
+          onAssignWaiter={handleAssignWaiter}
           onClose={() => setSelectedTable(null)}
           onPayment={handlePayment}
           onMarkServed={handleMarkServed}
@@ -203,7 +228,7 @@ export default function TableManagement() {
   );
 }
 
-function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMarkServed, onStatusChange }) {
+function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, onClose, onPayment, onMarkServed, onStatusChange }) {
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [assignForStatus, setAssignForStatus] = useState('occupied'); // 'occupied' or 'reserved'
 
@@ -247,6 +272,24 @@ function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMark
               {s}
             </button>
           ))}
+        </div>
+
+        {/* Assigned Waiter */}
+        <div style={{ background: 'var(--bg-tertiary)', padding: '12px 16px', borderRadius: 12, marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>💁‍♂️ Assigned Waiter:</span>
+            <select 
+              className="select" 
+              style={{ padding: '6px 12px', borderRadius: 8, background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)', fontSize: '0.8rem', minWidth: 180 }}
+              value={table.assignedWaiter?._id || table.assignedWaiter || ''}
+              onChange={(e) => onAssignWaiter(table._id, e.target.value)}
+            >
+              <option value="">No Waiter</option>
+              {waiters.map(w => (
+                <option key={w._id} value={w._id}>{w.name}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* Assign Customer Form - shows when "Occupied" or "Reserved" is clicked on an empty table */}
