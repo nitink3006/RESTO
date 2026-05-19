@@ -24,12 +24,13 @@ const connectDB = async () => {
       mongoose.set('bufferCommands', false);
       
       console.log('📦 Downloading/Starting MongoDB binary (this may take a minute)...');
+      const isWin = process.platform === 'win32';
       mongod = await MongoMemoryServer.create({
         instance: { 
           dbName: 'resto_os_demo'
         },
         binary: {
-          version: '4.4.18'
+          version: isWin ? '4.4.18' : '7.0.3'
         }
       });
       
