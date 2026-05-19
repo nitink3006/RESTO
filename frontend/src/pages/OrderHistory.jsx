@@ -107,7 +107,7 @@ export default function OrderHistory() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--glass-border)', background: 'var(--bg-tertiary)' }}>
-                  {['Order #', 'Table', 'Customer', 'Kitchen', 'Items', 'Amount', 'Status', 'Payment', 'Date', ''].map(h => (
+                  {['Order #', 'Table', 'Customer', 'Kitchen', 'Waiter', 'Items', 'Amount', 'Status', 'Payment', 'Date', ''].map(h => (
                     <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
@@ -130,6 +130,13 @@ export default function OrderHistory() {
                         {order.assignedTo ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 12, background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
                             👨‍🍳 {order.assignedTo.name}
+                          </span>
+                        ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                      </td>
+                      <td style={{ padding: '14px 16px' }}>
+                        {order.createdBy ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 12, background: 'rgba(255, 107, 53, 0.1)', color: '#ff6b35', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                            💁‍♂️ {order.createdBy.name}
                           </span>
                         ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
                       </td>

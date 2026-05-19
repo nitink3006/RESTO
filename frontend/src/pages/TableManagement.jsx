@@ -154,11 +154,18 @@ export default function TableManagement() {
                       <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent)' }}>
                         ₹{order.total?.toFixed(0)}
                       </div>
-                      {order.assignedTo && (
-                        <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', padding: '2px 6px', borderRadius: 10 }}>
-                          👨‍🍳 {order.assignedTo.name}
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        {order.assignedTo && (
+                          <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', padding: '2px 6px', borderRadius: 10, whiteSpace: 'nowrap' }}>
+                            👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
+                          </div>
+                        )}
+                        {order.createdBy && (
+                          <div style={{ fontSize: '0.65rem', color: '#ff6b35', fontWeight: 600, background: 'rgba(255, 107, 53, 0.1)', padding: '2px 6px', borderRadius: 10, whiteSpace: 'nowrap' }}>
+                            💁‍♂️ {order.createdBy.name?.split(' ')[0]}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -197,9 +204,18 @@ export default function TableManagement() {
 }
 
 function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMarkServed, onStatusChange }) {
-  const [activeTab, setActiveTab] = useState('status'); // status, qr, bill
-  const [showBill, setShowBill] = useState(false);
-  const tableUrl = `${window.location.origin}/menu/${restaurant.slug}?tableId=${table._id}&tableNumber=${table.tableNumber}`;
+  const [showAssignForm, setShowAssignForm] = useState(false);
+  const [assignForStatus, setAssignForStatus] = useState('occupied'); // 'occupied' or 'reserved'
+
+  const handleStatusClick = (s) => {
+    if ((s === 'occupied' || s === 'reserved') && !order) {
+      setAssignForStatus(s);
+      setShowAssignForm(true);
+    } else {
+      setShowAssignForm(false);
+      onStatusChange(s);
+    }
+  };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -215,52 +231,41 @@ function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMark
           <button className="btn-icon btn-ghost sm" onClick={onClose}><HiOutlineX /></button>
         </div>
 
-        {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: 20, marginBottom: 20, borderBottom: '1px solid var(--glass-border)' }}>
-          <button onClick={() => setActiveTab('status')} style={{ padding: '10px 0', background: 'none', border: 'none', color: activeTab === 'status' ? 'var(--accent)' : 'var(--text-muted)', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', borderBottom: activeTab === 'status' ? '2px solid var(--accent)' : 'none' }}>Table Info</button>
-          <button onClick={() => setActiveTab('qr')} style={{ padding: '10px 0', background: 'none', border: 'none', color: activeTab === 'qr' ? 'var(--accent)' : 'var(--text-muted)', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', borderBottom: activeTab === 'qr' ? '2px solid var(--accent)' : 'none' }}>Table QR</button>
+        {/* Status Controls */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+          {['available', 'occupied', 'reserved', 'maintenance'].map(s => (
+            <button key={s} className={`btn btn-sm ${table.status === s ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ 
+                textTransform: 'capitalize', 
+                flex: 1,
+                background: table.status === s ? statusColors[s].dot : 'transparent',
+                color: table.status === s ? '#000' : 'var(--text-secondary)',
+                border: `1px solid ${statusColors[s].dot}40`,
+                fontSize: '0.75rem'
+              }}
+              onClick={() => handleStatusClick(s)}>
+              {s}
+            </button>
+          ))}
         </div>
 
-        {activeTab === 'status' && (
-          <>
-            {/* Status Controls */}
-            <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-              {['available', 'occupied', 'reserved', 'maintenance'].map(s => (
-                <button key={s} className={`btn btn-sm ${table.status === s ? 'btn-primary' : 'btn-ghost'}`}
-                  style={{ 
-                    textTransform: 'capitalize', 
-                    flex: 1,
-                    background: table.status === s ? statusColors[s].dot : 'transparent',
-                    color: table.status === s ? '#000' : 'var(--text-secondary)',
-                    border: `1px solid ${statusColors[s].dot}40`,
-                    fontSize: '0.75rem'
-                  }}
-                  onClick={() => onStatusChange(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {activeTab === 'qr' && (
-          <div style={{ textAlign: 'center', padding: '20px 0' }}>
-            <div style={{ background: '#fff', padding: 20, borderRadius: 16, display: 'inline-block', marginBottom: 16 }}>
-              <HiOutlineQrcode size={120} style={{ color: '#1a1a2e' }} />
-            </div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 12 }}>Scan this QR for <b>Table {table.tableNumber}</b></div>
-            <div style={{ background: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: 10, fontSize: '0.7rem', color: 'var(--text-muted)', wordBreak: 'break-all', marginBottom: 16 }}>
-              {tableUrl}
-            </div>
-            <button className="btn btn-secondary btn-sm" onClick={() => window.open(tableUrl, '_blank')}>
-              🔗 Open Customer View
-            </button>
+        {/* Assign Customer Form - shows when "Occupied" or "Reserved" is clicked on an empty table */}
+        {showAssignForm && !order && (
+          <div style={{ background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12, marginBottom: 16 }}>
+            <h4 style={{ marginBottom: 12, fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+              {assignForStatus === 'reserved' ? '📋 Reserve Table - Enter Customer Details' : '👤 Occupy Table - Enter Customer Details'}
+            </h4>
+            <AssignCustomerForm 
+              restaurantId={restaurant?._id} 
+              tableId={table._id}
+              skipOrder={assignForStatus === 'reserved'}
+              onSuccess={() => {
+                toast.success(assignForStatus === 'reserved' ? 'Table reserved!' : 'Customer assigned & table occupied!');
+                onStatusChange(assignForStatus);
+              }} 
+            />
           </div>
         )}
-
-        {activeTab === 'status' && (
-          <>
-            {/* Current Order (rest of the content) */}
 
         {/* Current Order */}
         {order ? (
@@ -275,15 +280,11 @@ function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMark
                   {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-
-              {/* Customer info */}
               <div style={{ display: 'flex', gap: 20, marginBottom: 12, padding: '10px 14px', background: 'var(--bg-elevated)', borderRadius: 10 }}>
                 <div><span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Customer</span><br/><span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{order.customerInfo?.name || order.customerId?.name || 'Walk-in'}</span></div>
                 {(order.customerInfo?.phone || order.customerId?.phone) && <div><span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Phone</span><br/><span style={{ fontSize: '0.9rem' }}>{order.customerInfo?.phone || order.customerId?.phone}</span></div>}
                 {order.assignedTo && <div><span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Kitchen</span><br/><span style={{ fontSize: '0.9rem', color: 'var(--accent)', fontWeight: 600 }}>👨‍🍳 {order.assignedTo.name}</span></div>}
               </div>
-
-              {/* Items */}
               <div style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Order Items</div>
                 {order.items?.map((item, i) => (
@@ -297,131 +298,57 @@ function TableDetailModal({ table, order, restaurant, onClose, onPayment, onMark
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>₹{(item.price * item.quantity).toFixed(0)}</span>
-                      <div style={{ fontSize: '0.65rem', color: item.status === 'ready' ? 'var(--success)' : item.status === 'preparing' ? 'var(--warning)' : 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-                        {item.status}
-                      </div>
+                      <div style={{ fontSize: '0.65rem', color: item.status === 'ready' ? 'var(--success)' : item.status === 'preparing' ? 'var(--warning)' : 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>{item.status}</div>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
-
-            {/* Bill Summary */}
             <div style={{ padding: 16, background: 'var(--bg-tertiary)', borderRadius: 12, marginBottom: 16 }}>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <HiOutlineReceiptTax /> Bill Summary
-              </div>
-              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Subtotal</span>
-                <span>₹{order.subtotal?.toFixed(0)}</span>
-              </div>
-              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>GST ({restaurant?.settings?.taxRate || 5}%)</span>
-                <span>₹{order.taxAmount?.toFixed(0)}</span>
-              </div>
-              {order.serviceCharge > 0 && (
-                <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Service Charge</span>
-                  <span>₹{order.serviceCharge?.toFixed(0)}</span>
-                </div>
-              )}
-              {order.discount > 0 && (
-                <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}>
-                  <span style={{ color: 'var(--success)' }}>Discount</span>
-                  <span style={{ color: 'var(--success)' }}>-₹{order.discount?.toFixed(0)}</span>
-                </div>
-              )}
-              <div className="flex-between" style={{ paddingTop: 10, borderTop: '1px solid var(--glass-border)', fontWeight: 800, fontSize: '1.2rem' }}>
-                <span>Total</span>
-                <span style={{ color: 'var(--accent)' }}>₹{order.total?.toFixed(0)}</span>
-              </div>
-              <div className="flex-between" style={{ marginTop: 6 }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Payment Status</span>
-                <span className={`badge ${order.paymentStatus === 'paid' ? 'badge-success' : 'badge-warning'}`}>
-                  {order.paymentStatus === 'paid' ? '✓ PAID' : 'UNPAID'}
-                </span>
-              </div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}><HiOutlineReceiptTax /> Bill Summary</div>
+              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>Subtotal</span><span>₹{order.subtotal?.toFixed(0)}</span></div>
+              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>GST ({restaurant?.settings?.taxRate || 5}%)</span><span>₹{order.taxAmount?.toFixed(0)}</span></div>
+              {order.serviceCharge > 0 && (<div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>Service Charge</span><span>₹{order.serviceCharge?.toFixed(0)}</span></div>)}
+              {order.discount > 0 && (<div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--success)' }}>Discount</span><span style={{ color: 'var(--success)' }}>-₹{order.discount?.toFixed(0)}</span></div>)}
+              <div className="flex-between" style={{ paddingTop: 10, borderTop: '1px solid var(--glass-border)', fontWeight: 800, fontSize: '1.2rem' }}><span>Total</span><span style={{ color: 'var(--accent)' }}>₹{order.total?.toFixed(0)}</span></div>
+              <div className="flex-between" style={{ marginTop: 6 }}><span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Payment Status</span><span className={`badge ${order.paymentStatus === 'paid' ? 'badge-success' : 'badge-warning'}`}>{order.paymentStatus === 'paid' ? '✓ PAID' : 'UNPAID'}</span></div>
             </div>
-
-            {/* Actions */}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {order.status === 'ready' && (
-                <button className="btn btn-secondary btn-sm" onClick={() => onMarkServed(order._id)}>
-                  🍽️ Mark Served
-                </button>
-              )}
-              
+              {order.status === 'ready' && (<button className="btn btn-secondary btn-sm" onClick={() => onMarkServed(order._id)}>🍽️ Mark Served</button>)}
               {order.paymentStatus !== 'paid' && (
                 <>
-                  <button className="btn btn-sm" style={{ background: '#00c853', color: '#000', fontWeight: 700, flex: 1 }}
-                    onClick={() => onPayment(order._id, 'cash')}>
-                    <HiOutlineCash /> Cash
-                  </button>
-                  <button className="btn btn-sm" style={{ background: '#6c5ce7', color: '#fff', fontWeight: 700, flex: 1 }}
-                    onClick={() => onPayment(order._id, 'upi')}>
-                    📱 UPI
-                  </button>
-                  <button className="btn btn-sm" style={{ background: '#00b0ff', color: '#fff', fontWeight: 700, flex: 1 }}
-                    onClick={() => onPayment(order._id, 'card')}>
-                    💳 Card
-                  </button>
+                  <button className="btn btn-sm" style={{ background: '#00c853', color: '#000', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'cash')}><HiOutlineCash /> Cash</button>
+                  <button className="btn btn-sm" style={{ background: '#6c5ce7', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'upi')}>📱 UPI</button>
+                  <button className="btn btn-sm" style={{ background: '#00b0ff', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'card')}>💳 Card</button>
                 </>
               )}
-
-              {/* Print Bill */}
-              <button className="btn btn-ghost btn-sm" style={{ width: '100%' }}
-                onClick={() => {
-                  const billWindow = window.open('', '_blank', 'width=400,height=600');
-                  billWindow.document.write(generateBillHTML(order, restaurant));
-                }}>
-                🖨️ Print Bill
-              </button>
+              <button className="btn btn-ghost btn-sm" style={{ width: '100%' }} onClick={() => { const billWindow = window.open('', '_blank', 'width=400,height=600'); billWindow.document.write(generateBillHTML(order, restaurant)); }}>🖨️ Print Bill</button>
             </div>
           </div>
-        ) : (
+        ) : !showAssignForm && (
           <div style={{ padding: 20 }}>
-            {table.status === 'maintenance' && (
-              <div style={{ textAlign: 'center', marginBottom: 20, padding: 20, background: 'rgba(255,23,68,0.1)', borderRadius: 12, border: '1px solid rgba(255,23,68,0.3)' }}>
+            {table.status === 'maintenance' ? (
+              <div style={{ textAlign: 'center', padding: 20, background: 'rgba(255,23,68,0.1)', borderRadius: 12, border: '1px solid rgba(255,23,68,0.3)' }}>
                 <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>🧹</div>
                 <h4 style={{ color: '#ff1744', marginBottom: 8 }}>Table needs cleaning</h4>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 16 }}>The previous guests have left. Please clean the table before assigning new guests.</p>
-                <button className="btn btn-primary" style={{ width: '100%', background: '#00e676', border: 'none', color: '#000' }} 
-                  onClick={() => onStatusChange('available')}>
-                  ✨ Mark as Cleaned & Available
-                </button>
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 16 }}>Please clean the table before assigning new guests.</p>
+                <button className="btn btn-primary" style={{ width: '100%', background: '#00e676', border: 'none', color: '#000' }} onClick={() => onStatusChange('available')}>✨ Mark as Cleaned & Available</button>
               </div>
-            )}
-            
-            {table.status !== 'maintenance' && (
-              <>
-                <div style={{ textAlign: 'center', marginBottom: 20 }}>
-                  <div style={{ fontSize: '3rem', marginBottom: 12 }}>🪑</div>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 4 }}>No active order on this table</p>
-                </div>
-                
-                <div style={{ background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12 }}>
-                  <h4 style={{ marginBottom: 12, fontSize: '0.9rem', fontWeight: 600 }}>Assign Customer & Start Order</h4>
-                  <AssignCustomerForm 
-                    restaurantId={restaurant?._id} 
-                    tableId={table._id} 
-                    onSuccess={() => {
-                      toast.success('Customer assigned successfully');
-                      onStatusChange('occupied');
-                    }} 
-                  />
-                </div>
-              </>
+            ) : (
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '3rem', marginBottom: 12 }}>🪑</div>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 4 }}>No active order on this table</p>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Click <b style={{ color: '#ff6b35' }}>"Occupied"</b> or <b style={{ color: '#ffc107' }}>"Reserved"</b> to assign a customer</p>
+              </div>
             )}
           </div>
         )}
-      </>
-    )}
       </div>
     </div>
   );
 }
 
-function AssignCustomerForm({ restaurantId, tableId, onSuccess }) {
+function AssignCustomerForm({ restaurantId, tableId, onSuccess, skipOrder }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
@@ -433,10 +360,18 @@ function AssignCustomerForm({ restaurantId, tableId, onSuccess }) {
       return;
     }
     setLoading(true);
+    
+    if (skipOrder) {
+      // For reservations — just mark the table, no order created
+      setLoading(false);
+      onSuccess({ name, phone });
+      return;
+    }
+
     const data = {
       restaurantId,
       tableId,
-      items: [], // Empty items to just start the order and assign table
+      items: [],
       orderType: 'dine-in',
       source: 'pos',
       customerInfo: { name, phone }
@@ -446,7 +381,7 @@ function AssignCustomerForm({ restaurantId, tableId, onSuccess }) {
     setLoading(false);
     
     if (res.success) {
-      onSuccess();
+      onSuccess({ name, phone });
     } else {
       toast.error(res.message || 'Failed to assign customer');
     }
@@ -473,8 +408,8 @@ function AssignCustomerForm({ restaurantId, tableId, onSuccess }) {
           required
         />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={loading}>
-        {loading ? 'Assigning...' : 'Assign Customer'}
+      <button type="submit" className="btn btn-primary" disabled={loading} style={{ background: skipOrder ? '#ffc107' : undefined, color: skipOrder ? '#000' : undefined }}>
+        {loading ? 'Processing...' : skipOrder ? '📋 Reserve Table' : '👤 Assign Customer'}
       </button>
     </form>
   );
@@ -585,4 +520,3 @@ function TableModal({ onSave, onClose }) {
     </div>
   );
 }
-

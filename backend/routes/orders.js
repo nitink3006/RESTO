@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { createOrder, getOrders, updateOrderStatus, updateItemStatus, updatePayment, getOrder, addItemsToOrder, getAnalytics, getKitchenOrders, getKitchenBoard, reassignOrder } = require('../controllers/orderController');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, optionalProtect, authorize } = require('../middleware/auth');
 
-router.post('/', createOrder);
+router.post('/', optionalProtect, createOrder);
 router.get('/:restaurantId/analytics', protect, authorize('owner', 'superadmin'), getAnalytics);
 router.get('/:restaurantId/kitchen/my', protect, authorize('kitchen'), getKitchenOrders);
 router.get('/:restaurantId/kitchen/board', protect, authorize('owner', 'superadmin'), getKitchenBoard);

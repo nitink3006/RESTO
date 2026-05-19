@@ -22,15 +22,15 @@ export default function CustomerMenu() {
 
   useEffect(() => { 
     loadRestaurant(); 
-    // Handle table selection from URL
+    // Handle table selection from URL (QR scan)
     const params = new URLSearchParams(window.location.search);
     const tableNum = params.get('tableNumber');
     const tid = params.get('tableId');
     if (tableNum) setCustomer(prev => ({ ...prev, tableNumber: tableNum }));
-    if (tid) {
-      // If we have tableId, we should ideally fetch the table number too
-    }
+    if (tid) setTableIdFromQR(tid);
   }, [slug]);
+
+  const [tableIdFromQR, setTableIdFromQR] = useState(null);
 
   const { socket } = useSocket();
 
@@ -78,10 +78,16 @@ export default function CustomerMenu() {
         if (menuRes.success) { setMenu(menuRes.data); if (menuRes.data.length > 0) setActiveCategory(menuRes.data[0]._id); }
         if (tableRes.success) {
           setTables(tableRes.data);
-          // If tableId was in URL, find its tableNumber
+          // If tableId was in URL (from QR scan), find its tableNumber
           const params = new URLSearchParams(window.location.search);
           const tid = params.get('tableId');
-          if (tid) {
+          const tableNum = params.get('tableNumber');
+          if (tid && tableNum) {
+            // We already have both from the QR URL, set them directly
+            setCustomer(prev => ({ ...prev, tableNumber: tableNum }));
+            setTableIdFromQR(tid);
+          } else if (tid) {
+            // Only tableId, try to find tableNumber from loaded tables
             const tbl = tableRes.data.find(t => t._id === tid);
             if (tbl) setCustomer(prev => ({ ...prev, tableNumber: tbl.tableNumber }));
           }
@@ -118,9 +124,10 @@ export default function CustomerMenu() {
       res = await api.addItemsToOrder(placedOrder._id, { items: cart });
     } else {
       const tbl = tables.find(t => String(t.tableNumber) === String(customer.tableNumber));
+      const resolvedTableId = tbl?._id || tableIdFromQR || null;
       res = await api.createOrder({ 
         restaurantId: restaurant._id, 
-        tableId: tbl?._id || null, 
+        tableId: resolvedTableId, 
         items: cart, 
         orderType: 'dine-in', 
         source: 'qr-menu', 
@@ -155,8 +162,9 @@ export default function CustomerMenu() {
     
     // Optimistically update table status to occupied
     const tbl = tables.find(t => String(t.tableNumber) === String(customer.tableNumber));
-    if (tbl) {
-      await api.occupyTable(tbl._id);
+    const occupyId = tbl?._id || tableIdFromQR;
+    if (occupyId) {
+      await api.occupyTable(occupyId);
     }
     
     setView('menu');
@@ -176,6 +184,14 @@ export default function CustomerMenu() {
         </div>
         <h2 style={S.h2}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
         <p style={{ textAlign: 'center', color: '#888', marginBottom: 20 }}>Order #{placedOrder.orderNumber}</p>
+        
+        {placedOrder.createdBy && (
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 14px', borderRadius: 20, background: 'rgba(255, 107, 53, 0.15)', color: '#ff6b35', fontSize: '0.8rem', fontWeight: 700 }}>
+              💁‍♂️ Waiter: {placedOrder.createdBy.name || placedOrder.createdBy}
+            </span>
+          </div>
+        )}
 
         {/* Status Steps */}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, padding: '0 10px' }}>
@@ -263,7 +279,7 @@ export default function CustomerMenu() {
           <div style={S.fg}>
             <label style={S.label}>Select Your Table</label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: 10, marginTop: 10 }}>
-              {tables.filter(t => t.status === 'available').map(t => (
+              {tables.filter(t => !t.status || t.status === 'available').map(t => (
                 <button 
                   key={t._id} 
                   style={{ 
@@ -278,7 +294,7 @@ export default function CustomerMenu() {
                 </button>
               ))}
             </div>
-            {tables.filter(t => t.status === 'available').length === 0 && (
+            {tables.filter(t => !t.status || t.status === 'available').length === 0 && (
               <div style={{ textAlign: 'center', padding: 20, color: '#888', fontSize: '0.85rem' }}>No tables available right now</div>
             )}
           </div>

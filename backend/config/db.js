@@ -26,11 +26,10 @@ const connectDB = async () => {
       console.log('📦 Downloading/Starting MongoDB binary (this may take a minute)...');
       mongod = await MongoMemoryServer.create({
         instance: { 
-          dbName: 'resto_os_demo',
-          storageEngine: 'ephemeralForTest' // More stable for Windows in-memory
+          dbName: 'resto_os_demo'
         },
         binary: {
-          version: '7.0.3' // Updated for Debian 12 (Render) compatibility
+          version: '4.4.18'
         }
       });
       

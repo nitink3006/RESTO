@@ -26,8 +26,17 @@ connectDB().then(async () => {
        demoResto.slug = 'the-spice-kitchen';
        await demoResto.save();
     }
+    
+    // Backfill missing createdBy on old orders with an actual Waiter
+    const User = require('./models/User');
+    const Order = require('./models/Order');
+    const waiter = await User.findOne({ role: 'waiter' }) || await User.findOne({ role: 'staff' });
+    if (waiter) {
+      await Order.updateMany({}, { $set: { createdBy: waiter._id } });
+      console.log('Orders updated with Waiter:', waiter.name);
+    }
   } catch (e) {
-    console.error('Manual slug fix failed:', e.message);
+    console.error('Startup tasks failed:', e.message);
   }
 });
 

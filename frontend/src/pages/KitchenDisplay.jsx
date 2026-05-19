@@ -208,12 +208,27 @@ export default function KitchenDisplay() {
                           <span style={{
                             width: 18, height: 18, borderRadius: '50%',
                             background: 'var(--accent-gradient)',
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            fontSize: '0.6rem', color: '#fff', fontWeight: 800, flexShrink: 0
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff'
                           }}>
-                            {order.assignedTo.name?.charAt(0)?.toUpperCase()}
+                            👨‍🍳
                           </span>
-                          {order.assignedTo.name}
+                          <span>{order.assignedTo.name}</span>
+                        </span>
+                      </div>
+                    )}
+                    
+                    {/* Waiter Badge */}
+                    {order.createdBy && (
+                      <div style={{ marginBottom: 12 }}>
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 5,
+                          padding: '4px 12px', borderRadius: 20,
+                          background: 'rgba(255, 107, 53, 0.1)',
+                          border: '1px solid rgba(255, 107, 53, 0.2)',
+                          color: '#ff6b35',
+                          fontSize: '0.75rem', fontWeight: 700
+                        }}>
+                          💁‍♂️ {order.createdBy.name}
                         </span>
                       </div>
                     )}

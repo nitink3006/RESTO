@@ -120,7 +120,7 @@ exports.getAvailableTables = async (req, res) => {
       restaurantId: req.params.restaurantId,
       isActive: true,
       status: 'available'
-    }).select('tableNumber capacity floor section');
+    }).select('tableNumber capacity floor section status');
     res.json({ success: true, data: tables });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -166,6 +166,7 @@ export default function Dashboard() {
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                   {o.customerId?.name || 'Walk-in'} · {o.items?.length} items
                   {o.assignedTo && <span style={{ color: 'var(--accent)', marginLeft: 6, fontWeight: 600 }}>👨‍🍳 {o.assignedTo.name}</span>}
+                  {o.createdBy && <span style={{ color: '#ff6b35', marginLeft: 6, fontWeight: 600 }}>💁‍♂️ {o.createdBy.name}</span>}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>

@@ -100,15 +100,20 @@ export default function OrdersPage() {
               </div>
 
               {/* Table & Customer */}
-              <div className="flex gap-2" style={{ marginBottom: 12, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                {order.tableId && <span>🪑 Table {order.tableId.tableNumber || order.tableId}</span>}
-                {order.customerId && <span>👤 {order.customerId.name || 'Walk-in'}</span>}
-                <span className={`badge ${order.orderType === 'dine-in' ? 'badge-info' : order.orderType === 'takeaway' ? 'badge-warning' : 'badge-accent'}`} style={{ fontSize: '0.65rem' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: 12, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                {order.tableId && <span style={{ whiteSpace: 'nowrap' }}>🪑 Table {order.tableId.tableNumber || order.tableId}</span>}
+                {order.customerId && <span style={{ whiteSpace: 'nowrap' }}>👤 {order.customerId.name?.split(' ')[0] || 'Walk-in'}</span>}
+                <span className={`badge ${order.orderType === 'dine-in' ? 'badge-info' : order.orderType === 'takeaway' ? 'badge-warning' : 'badge-accent'}`} style={{ fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
                   {order.orderType}
                 </span>
                 {order.assignedTo && (
-                  <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent)', fontSize: '0.65rem' }}>
-                    👨‍🍳 {order.assignedTo.name}
+                  <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
+                    👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
+                  </span>
+                )}
+                {order.createdBy && (
+                  <span className="badge" style={{ background: 'rgba(255, 107, 53, 0.1)', color: '#ff6b35', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
+                    💁‍♂️ {order.createdBy.name?.split(' ')[0]}
                   </span>
                 )}
               </div>
@@ -167,7 +172,8 @@ export default function OrdersPage() {
                 {selectedOrder.customerId && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>CUSTOMER</span><br/><span style={{ fontWeight: 600 }}>{selectedOrder.customerId.name}</span></div>}
                 {selectedOrder.customerId?.phone && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>PHONE</span><br/><span>{selectedOrder.customerId.phone}</span></div>}
                 {selectedOrder.tableId && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>TABLE</span><br/><span style={{ fontWeight: 600 }}>T-{selectedOrder.tableId.tableNumber || selectedOrder.tableId}</span></div>}
-                {selectedOrder.assignedTo && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>KITCHEN STAFF</span><br/><span style={{ fontWeight: 600, color: 'var(--accent)' }}>👨‍🍳 {selectedOrder.assignedTo.name}</span></div>}
+                {selectedOrder.assignedTo && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>KITCHEN</span><br/><span style={{ fontWeight: 600, color: 'var(--accent)' }}>👨‍🍳 {selectedOrder.assignedTo.name}</span></div>}
+                {selectedOrder.createdBy && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>WAITER</span><br/><span style={{ fontWeight: 600, color: '#ff6b35' }}>💁‍♂️ {selectedOrder.createdBy.name}</span></div>}
               </div>
             </div>
 

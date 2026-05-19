@@ -292,9 +292,10 @@ export default function KitchenBoard() {
                             </div>
 
                             {/* Table + Customer */}
-                            <div style={{ display: 'flex', gap: 10, marginBottom: 6, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 6, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                               {order.tableId && <span>🪑 T-{order.tableId.tableNumber || '?'}</span>}
                               {order.customerInfo?.name && <span>👤 {order.customerInfo.name}</span>}
+                              {order.createdBy && <span style={{ color: '#ff6b35', fontWeight: 600 }}>💁‍♂️ {order.createdBy.name}</span>}
                             </div>
 
                             {/* Items */}
