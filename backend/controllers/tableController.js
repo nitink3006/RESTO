@@ -117,12 +117,22 @@ exports.occupyTable = async (req, res) => {
 // @desc    Get available tables (public)
 exports.getAvailableTables = async (req, res) => {
   try {
+    const Order = require('../models/Order');
+    // Find all active orders for this restaurant
+    const activeOrders = await Order.find({
+      restaurantId: req.params.restaurantId,
+      status: { $nin: ['completed', 'cancelled'] }
+    }).select('tableId');
+    
+    const occupiedTableIds = activeOrders.map(o => o.tableId).filter(Boolean);
+
     const tables = await Table.find({
       restaurantId: req.params.restaurantId,
       isActive: true,
-      status: 'available'
+      _id: { $nin: occupiedTableIds } // Filter out tables with active orders
     }).select('tableNumber capacity floor section status assignedWaiter')
       .populate('assignedWaiter', 'name');
+      
     res.json({ success: true, data: tables });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

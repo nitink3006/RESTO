@@ -1,19 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload } from 'react-icons/hi';
 
 const statusColors = {
-  available: { bg: 'rgba(0,230,118,0.08)', border: 'rgba(0,230,118,0.4)', text: '#00e676', dot: '#00e676' },
-  occupied: { bg: 'rgba(255,107,53,0.08)', border: 'rgba(255,107,53,0.4)', text: '#ff6b35', dot: '#ff6b35' },
-  reserved: { bg: 'rgba(255,193,7,0.08)', border: 'rgba(255,193,7,0.4)', text: '#ffc107', dot: '#ffc107' },
-  maintenance: { bg: 'rgba(255,23,68,0.08)', border: 'rgba(255,23,68,0.4)', text: '#ff1744', dot: '#ff1744' },
+  available: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--success)', dot: 'var(--success)', badgeBg: 'var(--success-bg)' },
+  occupied: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--accent)', dot: 'var(--accent)', badgeBg: 'var(--accent-glow)' },
+  reserved: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--warning)', dot: 'var(--warning)', badgeBg: 'var(--warning-bg)' },
+  maintenance: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--danger)', dot: 'var(--danger)', badgeBg: 'var(--danger-bg)' },
 };
 
 export default function TableManagement() {
-  const { restaurant } = useAuth();
+  const { user } = useAuth();
+  const { activeBranch } = useBranch();
   const [tables, setTables] = useState([]);
   const [orders, setOrders] = useState([]);
   const [menu, setMenu] = useState([]);
@@ -24,10 +26,10 @@ export default function TableManagement() {
   const { socket } = useSocket();
 
   useEffect(() => {
-    if (restaurant?._id) {
+    if (activeBranch?._id) {
       loadData();
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
@@ -47,10 +49,10 @@ export default function TableManagement() {
 
   const loadData = async () => {
     const [tRes, oRes, mRes, sRes] = await Promise.all([
-      api.getTables(restaurant._id),
-      api.getOrders(restaurant._id),
-      api.getFullMenu(restaurant._id),
-      api.getStaff(restaurant._id)
+      api.getTables(activeBranch._id),
+      api.getOrders(activeBranch._id),
+      api.getFullMenu(activeBranch._id),
+      api.getStaff(activeBranch._id)
     ]);
     if (tRes.success) setTables(tRes.data);
     if (oRes.success) setOrders(oRes.data.filter(o => !['completed','cancelled'].includes(o.status)));
@@ -62,7 +64,7 @@ export default function TableManagement() {
   };
 
   const handleCreate = async (data) => {
-    const res = await api.createTable(restaurant._id, data);
+    const res = await api.createTable(activeBranch._id, data);
     if (res.success) { toast.success('Table added!'); loadData(); setShowModal(false); }
     else toast.error(res.message);
   };
@@ -131,27 +133,25 @@ export default function TableManagement() {
           const sc = statusColors[table.status] || statusColors.available;
           const order = getTableOrder(table);
           return (
-            <div key={table._id} style={{ background: sc.bg, border: `1.5px solid ${sc.border}`, borderRadius: 16, padding: 20, cursor: 'pointer', transition: 'all 0.25s ease', position: 'relative' }}
-              onClick={() => setSelectedTable(table)}
-              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 25px rgba(0,0,0,0.3)'; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = 'none'; }}>
+            <div key={table._id} className="glass-card" style={{ background: sc.bg, border: `1px solid ${sc.border}`, borderRadius: 20, padding: 24, cursor: 'pointer', transition: 'all 0.3s ease', position: 'relative' }}
+              onClick={() => setSelectedTable(table)}>
               
               {/* Status dot */}
-              <div style={{ position: 'absolute', top: 12, right: 12, width: 10, height: 10, borderRadius: '50%', background: sc.dot, boxShadow: `0 0 8px ${sc.dot}` }} />
+              <div style={{ position: 'absolute', top: 16, right: 16, width: 12, height: 12, borderRadius: '50%', background: sc.dot, boxShadow: `0 0 12px ${sc.dot}` }} />
               
               <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: '2rem', marginBottom: 6 }}>
+                <div style={{ fontSize: '2.2rem', marginBottom: 8 }}>
                   {table.shape === 'round' ? '⭕' : table.shape === 'rectangle' ? '▬' : '⬜'}
                 </div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, fontFamily: 'var(--font-heading)', marginBottom: 2 }}>T-{table.tableNumber}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 8 }}>{table.capacity} seats • {table.floor}</div>
+                <div style={{ fontSize: '1.4rem', fontWeight: 800, fontFamily: 'var(--font-heading)', marginBottom: 2 }}>T-{table.tableNumber}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 12 }}>{table.capacity} seats • {table.floor}</div>
                 
-                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: `${sc.dot}20`, color: sc.text }}>
+                <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: sc.badgeBg, color: sc.text }}>
                   {table.status}
                 </span>
 
                 {table.assignedWaiter && !order && (
-                  <div style={{ marginTop: 8, fontSize: '0.72rem', color: '#ff6b35', fontWeight: 600 }}>
+                  <div style={{ marginTop: 12, fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
                     💁‍♂️ Waiter: {table.assignedWaiter.name?.split(' ')[0] || table.assignedWaiter}
                   </div>
                 )}

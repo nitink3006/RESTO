@@ -57,6 +57,19 @@ app.use('/api/tables', require('./routes/tables'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/staff', require('./routes/staff'));
 app.use('/api/analytics', require('./routes/analytics'));
+app.use('/api/coupons', require('./routes/coupon'));
+app.use('/api/plans', require('./routes/planRoutes'));
+app.use('/api/notifications', require('./routes/notifications'));
+
+app.get('/api/debug', async (req, res) => {
+  const User = require('./models/User');
+  const Restaurant = require('./models/Restaurant');
+  const owner = await User.findOne({ email: 'owner@demo.com' });
+  const branches = await Restaurant.find();
+  res.json({ owner: owner ? owner.accessibleBranches : null, branches: branches.map(b => ({id: b._id, name: b.name, hqId: b.hqId, slug: b.slug})) });
+});
+
+
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));

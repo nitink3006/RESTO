@@ -11,11 +11,11 @@ exports.addStaff = async (req, res) => {
       role: role || 'staff',
       restaurantId: req.params.restaurantId,
       permissions: {
-        canManageMenu: role === 'staff',
+        canManageMenu: ['staff', 'manager'].includes(role),
         canManageOrders: true,
-        canManageStaff: false,
-        canViewAnalytics: role === 'staff',
-        canManageInventory: role === 'staff'
+        canManageStaff: role === 'manager',
+        canViewAnalytics: ['staff', 'manager'].includes(role),
+        canManageInventory: ['staff', 'manager'].includes(role)
       }
     });
     res.status(201).json({ success: true, data: staff });
@@ -26,7 +26,7 @@ exports.addStaff = async (req, res) => {
 
 exports.getStaff = async (req, res) => {
   try {
-    const staff = await User.find({ restaurantId: req.params.restaurantId, role: { $in: ['staff', 'waiter', 'kitchen'] } })
+    const staff = await User.find({ restaurantId: req.params.restaurantId, role: { $in: ['manager', 'staff', 'waiter', 'kitchen'] } })
       .select('-password').sort('-createdAt');
     res.json({ success: true, data: staff });
   } catch (error) {

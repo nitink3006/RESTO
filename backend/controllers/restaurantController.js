@@ -64,7 +64,11 @@ exports.updateRestaurant = async (req, res) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
-    if (restaurant.ownerId.toString() !== req.user._id.toString() && req.user.role !== 'superadmin') {
+    if (
+      restaurant.ownerId.toString() !== req.user._id.toString() && 
+      req.user.role !== 'superadmin' &&
+      !(req.user.role === 'manager' && req.user.restaurantId.toString() === restaurant._id.toString())
+    ) {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
     const isSlugModified = req.body.slug && req.body.slug !== restaurant.slug;
@@ -112,6 +116,14 @@ exports.regenerateQR = async (req, res) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
+    
+    if (
+      restaurant.ownerId.toString() !== req.user._id.toString() && 
+      req.user.role !== 'superadmin' &&
+      !(req.user.role === 'manager' && req.user.restaurantId.toString() === restaurant._id.toString())
+    ) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
 
     const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
     const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
@@ -135,6 +147,218 @@ exports.getAllRestaurants = async (req, res) => {
       .populate('ownerId', 'name email phone')
       .sort('-createdAt');
     res.json({ success: true, data: restaurants });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Create a branch
+// @route   POST /api/restaurants/:id/branches
+exports.createBranch = async (req, res) => {
+  try {
+    const hq = await Restaurant.findById(req.params.id);
+    if (!hq) return res.status(404).json({ success: false, message: 'HQ Restaurant not found' });
+    
+    // Authorization Check
+    if (hq.ownerId.toString() !== req.user._id.toString() && req.user.role !== 'superadmin') {
+      return res.status(403).json({ success: false, message: 'Not authorized to create branch' });
+    }
+
+    // Subscription Check
+    if (hq.subscription.plan === 'basic') {
+      return res.status(400).json({ success: false, message: 'Multi-branch feature requires Pro or Enterprise subscription.' });
+    }
+    
+    // Check limit if Pro
+    if (hq.subscription.plan === 'pro') {
+      const branchCount = await Restaurant.countDocuments({ hqId: hq._id });
+      if (branchCount >= 2) {
+        return res.status(400).json({ success: false, message: 'Pro plan limited to 2 branches. Upgrade to Enterprise.' });
+      }
+    }
+
+    const branch = await Restaurant.create({ 
+      ...req.body, 
+      ownerId: hq.ownerId,
+      hqId: hq._id,
+      settings: hq.settings, // copy settings
+      subscription: hq.subscription // inherit subscription
+    });
+
+    // Generate QR Code for branch
+    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+    const menuUrl = `${frontendUrl}/menu/${branch.slug}`;
+    const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+    branch.qrCodeUrl = qrDataUrl;
+    await branch.save();
+
+    // Add branch to owner's accessible branches
+    const user = await User.findById(hq.ownerId);
+    if (user && user.accessibleBranches) {
+      if (!user.accessibleBranches.includes(branch._id)) {
+        user.accessibleBranches.push(branch._id);
+        await user.save();
+      }
+    }
+
+    res.status(201).json({ success: true, data: branch });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Get branches for a restaurant HQ
+// @route   GET /api/restaurants/:id/branches
+exports.getBranches = async (req, res) => {
+  try {
+    const branches = await Restaurant.find({ hqId: req.params.id }).sort('-createdAt');
+    res.json({ success: true, data: branches });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Get public branches for customer menu
+// @route   GET /api/restaurants/:id/public-branches
+exports.getPublicBranches = async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findById(req.params.id);
+    if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
+    
+    const hqId = restaurant.hqId ? restaurant.hqId : restaurant._id;
+    
+    const branches = await Restaurant.find({ 
+      $or: [{ _id: hqId }, { hqId: hqId }],
+      isActive: true 
+    }).select('name slug hqId');
+    
+    res.json({ success: true, data: branches });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+exports.seedDemo = async (req, res) => {
+  try {
+    const MenuCategory = require('../models/MenuCategory');
+    const MenuItem = require('../models/MenuItem');
+    const Combo = require('../models/Combo');
+    const Coupon = require('../models/Coupon');
+    const User = require('../models/User');
+
+    const restaurant = await Restaurant.findOne({ name: 'The Spice Kitchen' });
+    if (!restaurant) return res.status(404).json({ success: false, message: 'Demo restaurant not found' });
+
+    const restId = restaurant._id;
+    const owner = await User.findOne({ email: 'owner@demo.com' });
+    console.log('SeedDemo - Owner found:', !!owner);
+
+    let branch = await Restaurant.findOne({ slug: 'spice-kitchen-downtown' });
+    console.log('SeedDemo - Existing Branch found:', !!branch);
+    if (!branch && owner) {
+      console.log('SeedDemo - Creating branch...');
+      try {
+        branch = await Restaurant.create({
+          name: 'The Spice Kitchen - Downtown',
+          slug: 'spice-kitchen-downtown',
+          hqId: restId,
+          ownerId: owner._id,
+          description: 'Our new downtown outlet with an exclusive vibe.',
+          contact: restaurant.contact,
+          address: { ...restaurant.address, street: 'Downtown Avenue' },
+          settings: restaurant.settings,
+          subscription: restaurant.subscription,
+          mealOfDay: []
+        });
+        console.log('SeedDemo - Branch created successfully with ID:', branch._id);
+      } catch (e) {
+        console.error('SeedDemo - Error creating branch:', e);
+        return res.status(500).json({ success: false, message: e.message });
+      }
+      
+      const QRCode = require('qrcode');
+      const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+      const menuUrl = `${frontendUrl}/menu/${branch.slug}`;
+      const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
+      branch.qrCodeUrl = qrDataUrl;
+      await branch.save();
+    }
+
+    if (owner && branch) {
+      if (!owner.accessibleBranches) owner.accessibleBranches = [];
+      if (!owner.accessibleBranches.some(id => id.toString() === branch._id.toString())) {
+        owner.accessibleBranches.push(branch._id);
+        await owner.save();
+      }
+      console.log('Owner accessible branches:', owner.accessibleBranches);
+    }
+
+    const butterChicken = await MenuItem.findOne({ name: 'Butter Chicken', restaurantId: restId });
+    if (branch && butterChicken) {
+      const branchOverride = { branchId: branch._id, price: 350, isAvailable: true };
+      const itemToUpdate = await MenuItem.findById(butterChicken._id);
+      const existingOverrideIndex = itemToUpdate.branchOverrides.findIndex(o => o.branchId.toString() === branch._id.toString());
+      if (existingOverrideIndex > -1) {
+        itemToUpdate.branchOverrides[existingOverrideIndex] = branchOverride;
+      } else {
+        itemToUpdate.branchOverrides.push(branchOverride);
+      }
+      await itemToUpdate.save();
+
+      branch.mealOfDay = [butterChicken._id];
+      await branch.save();
+    }
+
+    if (branch && butterChicken) {
+      await Combo.deleteMany({ restaurantId: branch._id });
+      await Combo.create({
+        restaurantId: branch._id,
+        name: 'Downtown Special Combo',
+        description: 'Exclusive to our Downtown outlet.',
+        items: [{ menuItemId: butterChicken._id }],
+        comboPrice: 400,
+        originalPrice: 450,
+        isAvailable: true,
+        isVeg: false
+      });
+      
+      // Add a couple of dummy orders for the Downtown branch so Dashboard shows data
+      const Order = require('../models/Order');
+      await Order.deleteMany({ restaurantId: branch._id });
+      
+      await Order.create({
+        restaurantId: branch._id,
+        orderNumber: 'DT-1001',
+        customerInfo: { name: 'Alice Downtown', phone: '9876543210' },
+        items: [
+          { menuItemId: butterChicken._id, name: 'Butter Chicken', quantity: 2, price: 350, selectedOptions: [] }
+        ],
+        subtotal: 700,
+        tax: 35,
+        total: 735,
+        status: 'completed',
+        orderType: 'dine-in',
+        paymentStatus: 'paid',
+        paymentMethod: 'card'
+      });
+      
+      await Order.create({
+        restaurantId: branch._id,
+        orderNumber: 'DT-1002',
+        customerInfo: { name: 'Bob City', phone: '9876543211' },
+        items: [
+          { menuItemId: butterChicken._id, name: 'Butter Chicken', quantity: 1, price: 350, selectedOptions: [] }
+        ],
+        subtotal: 350,
+        tax: 17.5,
+        total: 367.5,
+        status: 'preparing',
+        orderType: 'takeaway',
+        paymentStatus: 'unpaid'
+      });
+    }
+
+    res.json({ success: true, message: 'Demo branch seeded' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

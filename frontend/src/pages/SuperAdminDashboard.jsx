@@ -1,28 +1,31 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineOfficeBuilding, HiOutlineCheckCircle, HiOutlineGlobeAlt, HiOutlineX, HiOutlineCheck, HiOutlineBan, HiOutlineExternalLink } from 'react-icons/hi';
-
-const PLANS = [
-  { id: 'free', label: 'Free Plan', price: '₹0/mo', features: ['1 Restaurant', 'Up to 10 Tables', 'Basic Menu', 'QR Menu'], color: '#888' },
-  { id: 'starter', label: 'Starter', price: '₹999/mo', features: ['1 Restaurant', 'Up to 25 Tables', 'Full Menu + Images', 'Analytics', 'Email Support'], color: '#0984e3' },
-  { id: 'pro', label: 'Pro', price: '₹2499/mo', features: ['Up to 3 Outlets', 'Unlimited Tables', 'Advanced Analytics', 'Staff App', 'Priority Support', 'Custom Branding'], color: '#6c5ce7' },
-  { id: 'enterprise', label: 'Enterprise', price: 'Custom', features: ['Unlimited Outlets', 'White Label', 'Dedicated Server', 'API Access', '24/7 Support'], color: '#e17055' },
-];
-
-function ManageModal({ restaurant, onClose }) {
-  const [plan, setPlan] = useState(restaurant._plan || 'free');
+function ManageModal({ restaurant, onClose, plans }) {
+  const [plan, setPlan] = useState(restaurant.subscription?.plan || 'basic');
   const [isActive, setIsActive] = useState(restaurant.isActive);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     setSaving(true);
-    // In a real system, this would call a backend endpoint to update the plan & status.
-    // For now we simulate it with a short delay.
-    await new Promise(r => setTimeout(r, 800));
-    setSaving(false);
-    toast.success(`✅ ${restaurant.name} updated to ${PLANS.find(p => p.id === plan)?.label}!`);
-    onClose(true);
+    try {
+      const updateData = {
+        isActive,
+        subscription: { ...(restaurant.subscription || {}), plan }
+      };
+      const res = await api.updateRestaurant(restaurant._id, updateData);
+      if (res.success) {
+        toast.success(`✅ ${restaurant.name} updated to ${plans.find(p => p.planId === plan)?.label || 'Basic Plan'}!`);
+        onClose(true);
+      } else {
+        toast.error(res.message || 'Failed to update plan');
+      }
+    } catch (e) {
+      toast.error('Error updating restaurant');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -88,34 +91,31 @@ function ManageModal({ restaurant, onClose }) {
           </div>
 
           {/* Plan Selection */}
-          <div style={{ marginBottom: 28 }}>
-            <div style={{ fontWeight: 700, marginBottom: 12 }}>Subscription Plan</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              {PLANS.map(p => (
+          <div style={{ marginTop: 24 }}>
+            <label style={{ display: 'block', marginBottom: 12, fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Subscription Plan</label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+              {plans.map(p => (
                 <div
-                  key={p.id}
-                  onClick={() => setPlan(p.id)}
-                  style={{ border: `2px solid ${plan === p.id ? p.color : 'var(--glass-border)'}`, borderRadius: 14, padding: 16, cursor: 'pointer', background: plan === p.id ? `${p.color}12` : 'var(--bg-tertiary)', transition: 'all 0.2s' }}
+                  key={p.planId}
+                  style={{
+                    padding: '16px', borderRadius: 16, border: `2px solid ${plan === p.planId ? p.color : 'var(--glass-border)'}`,
+                    background: plan === p.planId ? `${p.color}11` : 'var(--bg-tertiary)',
+                    cursor: 'pointer', transition: 'all 0.2s'
+                  }}
+                  onClick={() => setPlan(p.planId)}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <span style={{ fontWeight: 700, color: p.color }}>{p.label}</span>
-                    {plan === p.id && <span style={{ background: p.color, color: '#fff', borderRadius: 20, padding: '2px 8px', fontSize: '0.7rem', fontWeight: 700 }}>Selected</span>}
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>{p.label}</h3>
+                    {plan === p.planId && <HiOutlineCheckCircle size={20} color={p.color} />}
                   </div>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: 10 }}>{p.price}</div>
-                  <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {p.features.map(f => (
-                      <li key={f} style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <HiOutlineCheck style={{ color: p.color, flexShrink: 0 }} /> {f}
-                      </li>
-                    ))}
-                  </ul>
+                  <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>{p.price}</div>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Save */}
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 28 }}>
             <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
             <button className="btn btn-primary btn-lg" style={{ flex: 2 }} onClick={handleSave} disabled={saving}>
               {saving ? 'Saving...' : '💾 Save Changes'}
@@ -129,6 +129,7 @@ function ManageModal({ restaurant, onClose }) {
 
 export default function SuperAdminDashboard() {
   const [restaurants, setRestaurants] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [managingRestaurant, setManagingRestaurant] = useState(null);
 
@@ -136,11 +137,14 @@ export default function SuperAdminDashboard() {
 
   const loadData = async () => {
     try {
-      const res = await api.getAllRestaurants();
+      const [res, plansRes] = await Promise.all([
+        api.getAllRestaurants(),
+        api.getPlans()
+      ]);
       if (res.success) setRestaurants(res.data);
-      else toast.error(res.message || 'Failed to load restaurants');
+      if (plansRes.success) setPlans(plansRes.data);
     } catch (e) {
-      toast.error('Error fetching data');
+      toast.error('Failed to load data');
     } finally {
       setLoading(false);
     }
@@ -153,12 +157,14 @@ export default function SuperAdminDashboard() {
 
   if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
 
-  const totalRestaurants = restaurants.length;
-  const activeRestaurants = restaurants.filter(r => r.isActive).length;
+  const hqs = restaurants.filter(r => !r.hqId);
+  
+  const totalRestaurants = hqs.length;
+  const activeRestaurants = hqs.filter(r => r.isActive).length;
 
   const statCards = [
-    { label: 'Total Restaurants', value: totalRestaurants, icon: <HiOutlineOfficeBuilding />, color: '#00e676', bg: 'rgba(0,230,118,0.1)' },
-    { label: 'Active Properties', value: activeRestaurants, icon: <HiOutlineCheckCircle />, color: '#00b0ff', bg: 'rgba(0,176,255,0.1)' },
+    { label: 'Total Clients / Brands', value: totalRestaurants, icon: <HiOutlineOfficeBuilding />, color: '#00e676', bg: 'rgba(0,230,118,0.1)' },
+    { label: 'Active Clients', value: activeRestaurants, icon: <HiOutlineCheckCircle />, color: '#00b0ff', bg: 'rgba(0,176,255,0.1)' },
     { label: 'System Reach', value: 'Global', icon: <HiOutlineGlobeAlt />, color: '#ffc107', bg: 'rgba(255,193,7,0.1)' },
   ];
 
@@ -194,56 +200,116 @@ export default function SuperAdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {restaurants.map(r => (
-                  <tr key={r._id} style={{ borderBottom: '1px solid var(--glass-border)' }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-tertiary)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                    <td style={{ padding: 16 }}>
-                      <div style={{ fontWeight: 700, fontSize: '1rem', marginBottom: 3 }}>{r.name}</div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{r.cuisine?.join(', ')}</div>
-                    </td>
-                    <td style={{ padding: 16 }}>
-                      <div style={{ fontWeight: 600 }}>{r.ownerId?.name || 'N/A'}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{r.ownerId?.email || 'N/A'}</div>
-                    </td>
-                    <td style={{ padding: 16 }}>
-                      <div>{r.contact?.phone || 'N/A'}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{r.address?.city || 'N/A'}</div>
-                    </td>
-                    <td style={{ padding: 16 }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-start' }}>
-                        <span className={`badge ${r.isActive ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '0.72rem' }}>
-                          {r.isActive ? 'Active' : 'Suspended'}
-                        </span>
-                        <span className="badge" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', fontSize: '0.72rem', border: '1px solid var(--glass-border)' }}>
-                          {r._plan ? PLANS.find(p => p.id === r._plan)?.label : 'Free Plan'}
-                        </span>
-                      </div>
-                    </td>
-                    <td style={{ padding: 16 }}>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <a href={`/menu/${r.slug}`} target="_blank" rel="noreferrer" className="btn btn-ghost" style={{ padding: '7px 12px', fontSize: '0.8rem', border: '1px solid var(--glass-border)' }}>
-                          View Menu
-                        </a>
-                        <button
-                          className="btn btn-primary"
-                          style={{ padding: '7px 14px', fontSize: '0.8rem' }}
-                          onClick={() => setManagingRestaurant(r)}
-                        >
-                          Manage
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {hqs.map(hq => {
+                  const branches = restaurants.filter(r => r.hqId === hq._id);
+                  const isHQ = branches.length > 0;
+                  
+                  return (
+                    <React.Fragment key={hq._id}>
+                      {/* Parent HQ/Standalone Row */}
+                      <tr style={{ borderBottom: '1px solid var(--glass-border)', background: isHQ ? 'var(--bg-tertiary)' : 'transparent' }}
+                        onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-tertiary)'}
+                        onMouseLeave={e => e.currentTarget.style.background = isHQ ? 'var(--bg-tertiary)' : 'transparent'}>
+                        <td style={{ padding: 16 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                            <div style={{ fontWeight: 700, fontSize: '1rem' }}>{hq.name}</div>
+                            {isHQ ? (
+                              <span className="badge" style={{ background: 'rgba(108,92,231,0.1)', color: '#6c5ce7', fontSize: '0.65rem' }}>HQ (Multi-branch)</span>
+                            ) : (
+                              <span className="badge" style={{ background: 'rgba(0,184,148,0.1)', color: '#00b894', fontSize: '0.65rem' }}>Standalone</span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{hq.cuisine?.join(', ')}</div>
+                        </td>
+                        <td style={{ padding: 16 }}>
+                          <div style={{ fontWeight: 600 }}>{hq.ownerId?.name || 'N/A'}</div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{hq.ownerId?.email || 'N/A'}</div>
+                        </td>
+                        <td style={{ padding: 16 }}>
+                          <div>{hq.contact?.phone || 'N/A'}</div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{hq.address?.city || 'N/A'}</div>
+                        </td>
+                        <td style={{ padding: 16 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-start' }}>
+                            <span className={`badge ${hq.isActive ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '0.72rem' }}>
+                              {hq.isActive ? 'Active' : 'Suspended'}
+                            </span>
+                            <span className="badge" style={{ background: 'var(--glass-bg)', color: 'var(--text-secondary)', fontSize: '0.72rem', border: '1px solid var(--glass-border)' }}>
+                              {hq.subscription?.plan ? plans.find(p => p.planId === hq.subscription.plan)?.label : 'Basic Plan'}
+                            </span>
+                          </div>
+                        </td>
+                        <td style={{ padding: 16 }}>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button
+                              className="btn btn-primary"
+                              style={{ padding: '7px 14px', fontSize: '0.8rem' }}
+                              onClick={() => setManagingRestaurant(hq)}
+                            >
+                              Manage
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      
+                      {/* Child Branch Rows */}
+                      {branches.map(b => (
+                        <tr key={b._id} style={{ borderBottom: '1px solid var(--glass-border)', background: 'rgba(9, 132, 227, 0.03)' }}>
+                          <td style={{ padding: '12px 16px', paddingLeft: 40 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                              <span style={{ color: 'var(--text-muted)', fontWeight: 300, fontSize: '1.2rem', marginTop: -4 }}>↳</span>
+                              <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{b.name}</div>
+                              <span className="badge" style={{ background: 'rgba(9,132,227,0.1)', color: '#0984e3', fontSize: '0.65rem' }}>Branch</span>
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{b.cuisine?.join(', ')}</div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ fontWeight: 600 }}>{b.ownerId?.name || 'N/A'}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{b.ownerId?.email || 'N/A'}</div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div>{b.contact?.phone || 'N/A'}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{b.address?.city || 'N/A'}</div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-start' }}>
+                              <span className={`badge ${b.isActive ? 'badge-success' : 'badge-danger'}`} style={{ fontSize: '0.72rem' }}>
+                                {b.isActive ? 'Active' : 'Suspended'}
+                              </span>
+                              <span className="badge" style={{ background: 'var(--glass-bg)', color: 'var(--text-secondary)', fontSize: '0.72rem', border: '1px solid var(--glass-border)' }}>
+                                {b.subscription?.plan ? plans.find(p => p.planId === b.subscription.plan)?.label : 'Basic Plan'}
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ padding: '12px 16px' }}>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <button
+                                className="btn btn-primary"
+                                style={{ padding: '7px 14px', fontSize: '0.8rem' }}
+                                onClick={() => setManagingRestaurant(b)}
+                              >
+                                Manage
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Manage Modal */}
-      {managingRestaurant && <ManageModal restaurant={managingRestaurant} onClose={handleModalClose} />}
+      {managingRestaurant && (
+        <ManageModal
+          restaurant={managingRestaurant}
+          plans={plans}
+          onClose={(refresh) => handleModalClose(refresh)}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ const Customer = require('../models/Customer');
 const MenuItem = require('../models/MenuItem');
 const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
+const { sendNotification } = require('../utils/notificationHelper');
 
 /**
  * Smart auto-assignment helper.
@@ -128,7 +129,21 @@ exports.createOrder = async (req, res) => {
 
     const taxAmount = subtotal * (restaurant.settings.taxRate / 100);
     const serviceCharge = subtotal * (restaurant.settings.serviceCharge / 100);
-    const total = subtotal + taxAmount + serviceCharge;
+    let discount = 0;
+
+    // Apply Coupon if provided
+    if (req.body.couponCode) {
+      const Coupon = require('../models/Coupon');
+      const coupon = await Coupon.findOne({ restaurantId, code: req.body.couponCode.toUpperCase(), isActive: true });
+      if (coupon && (!coupon.expiryDate || new Date(coupon.expiryDate) >= new Date()) && subtotal >= coupon.minOrderValue && (coupon.usageLimit === 0 || coupon.usedCount < coupon.usageLimit)) {
+        discount = coupon.discountType === 'flat' ? coupon.discountValue : subtotal * (coupon.discountValue / 100);
+        if (coupon.discountType === 'percentage' && coupon.maxDiscount > 0 && discount > coupon.maxDiscount) discount = coupon.maxDiscount;
+        coupon.usedCount += 1;
+        await coupon.save();
+      }
+    }
+
+    const total = Math.max(0, subtotal + taxAmount + serviceCharge - discount);
 
     // Smart auto-assign to best available kitchen member
     const assignedTo = await findBestKitchenMember(restaurantId);
@@ -150,7 +165,7 @@ exports.createOrder = async (req, res) => {
       items: orderItems,
       orderType: orderType || 'dine-in', 
       source: source || 'qr-menu',
-      subtotal, taxAmount, serviceCharge, total,
+      subtotal, taxAmount, serviceCharge, discount, total,
       status: status || 'pending',
       paymentStatus: paymentStatus || 'unpaid',
       paymentMethod: paymentMethod || '',
@@ -183,6 +198,14 @@ exports.createOrder = async (req, res) => {
       if (assignedTo) {
         req.io.to(`kitchen_${assignedTo}`).emit('kitchenOrderAssigned', populated);
       }
+      
+      // Trigger new order notification
+      sendNotification(restaurantId, req.io, {
+        message: `New Order #${order.orderNumber} received for ₹${order.total}`,
+        type: 'order',
+        targetRoles: ['owner', 'manager', 'kitchen'],
+        link: '/orders'
+      });
     }
     res.status(201).json({ success: true, data: order });
   } catch (error) {
@@ -231,6 +254,23 @@ exports.updateOrderStatus = async (req, res) => {
     // to the now-freed kitchen staff member
     if (['completed', 'cancelled', 'served'].includes(req.body.status)) {
       await autoAssignUnassignedOrders(order.restaurantId, req.io);
+    }
+    
+    // Notifications
+    if (req.body.status === 'ready') {
+      sendNotification(order.restaurantId, req.io, {
+        message: `Order #${order.orderNumber} is ready to serve!`,
+        type: 'order',
+        targetRoles: ['owner', 'manager', 'waiter'],
+        link: '/orders'
+      });
+    } else if (req.body.status === 'cancelled') {
+      sendNotification(order.restaurantId, req.io, {
+        message: `Order #${order.orderNumber} has been cancelled!`,
+        type: 'order',
+        targetRoles: ['owner', 'manager', 'kitchen'],
+        link: '/orders'
+      });
     }
 
     res.json({ success: true, data: order });
@@ -554,6 +594,49 @@ exports.reassignOrder = async (req, res) => {
     }
 
     res.json({ success: true, data: populated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Submit feedback/review for an order and its items
+// @route   POST /api/orders/:id/review
+// @access  Public (QR menu) or Private
+exports.submitReview = async (req, res) => {
+  try {
+    const { rating, comment, itemRatings } = req.body;
+    
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    
+    if (order.feedback && order.feedback.rating) {
+      return res.status(400).json({ success: false, message: 'Review already submitted' });
+    }
+
+    order.feedback = {
+      rating,
+      comment,
+      submittedAt: new Date()
+    };
+    await order.save();
+
+    // Update item ratings
+    if (itemRatings && Array.isArray(itemRatings)) {
+      const MenuItem = require('../models/MenuItem');
+      for (const ir of itemRatings) {
+        if (ir.menuItemId && ir.rating) {
+          const item = await MenuItem.findById(ir.menuItemId);
+          if (item) {
+            const currentTotal = item.rating * item.ratingCount;
+            item.ratingCount += 1;
+            item.rating = (currentTotal + ir.rating) / item.ratingCount;
+            await item.save();
+          }
+        }
+      }
+    }
+
+    res.json({ success: true, message: 'Review submitted', data: order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

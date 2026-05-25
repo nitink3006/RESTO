@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineX, HiOutlineCash, HiOutlineRefresh } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 
 export default function OrdersPage() {
-  const { restaurant } = useAuth();
+  const { activeBranch } = useBranch();
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -15,10 +16,10 @@ export default function OrdersPage() {
   const { socket } = useSocket();
 
   useEffect(() => {
-    if (restaurant?._id) {
+    if (activeBranch?._id) {
       loadOrders();
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
@@ -33,7 +34,7 @@ export default function OrdersPage() {
   }, [socket]);
 
   const loadOrders = async () => {
-    const res = await api.getOrders(restaurant._id);
+    const res = await api.getOrders(activeBranch._id);
     if (res.success) setOrders(res.data);
     setLoading(false);
   };
@@ -51,13 +52,13 @@ export default function OrdersPage() {
   const filtered = filter === 'all' ? orders : orders.filter(o => o.status === filter);
 
   const statusColors = {
-    pending: { bg: 'rgba(255,193,7,0.12)', color: '#ffc107' },
-    confirmed: { bg: 'rgba(0,176,255,0.12)', color: '#00b0ff' },
-    preparing: { bg: 'rgba(108,92,231,0.12)', color: '#6c5ce7' },
-    ready: { bg: 'rgba(0,230,118,0.12)', color: '#00e676' },
-    served: { bg: 'rgba(0,176,255,0.12)', color: '#00b0ff' },
-    completed: { bg: 'rgba(0,230,118,0.08)', color: '#4caf50' },
-    cancelled: { bg: 'rgba(255,23,68,0.12)', color: '#ff1744' }
+    pending: { bg: 'var(--warning-bg)', color: 'var(--warning)' },
+    confirmed: { bg: 'var(--info-bg)', color: 'var(--info)' },
+    preparing: { bg: 'var(--secondary-light)', color: '#fff' },
+    ready: { bg: 'var(--success-bg)', color: 'var(--success)' },
+    served: { bg: 'var(--info-bg)', color: 'var(--info)' },
+    completed: { bg: 'var(--success-bg)', color: 'var(--success)' },
+    cancelled: { bg: 'var(--danger-bg)', color: 'var(--danger)' }
   };
 
   if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
@@ -107,12 +108,12 @@ export default function OrdersPage() {
                   {order.orderType}
                 </span>
                 {order.assignedTo && (
-                  <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
+                  <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.12)', color: 'var(--secondary)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
                     👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
                   </span>
                 )}
                 {order.createdBy && (
-                  <span className="badge" style={{ background: 'rgba(255, 107, 53, 0.1)', color: '#ff6b35', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
+                  <span className="badge" style={{ background: 'var(--accent-glow)', color: 'var(--accent)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
                     💁‍♂️ {order.createdBy.name?.split(' ')[0]}
                   </span>
                 )}

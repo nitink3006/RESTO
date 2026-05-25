@@ -27,10 +27,34 @@ const menuItemSchema = new mongoose.Schema({
   pairsWith: [{ type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem' }],
   salesCount: { type: Number, default: 0 },
   displayOrder: { type: Number, default: 0 },
-  isActive: { type: Boolean, default: true }
+  isActive: { type: Boolean, default: true },
+
+  // Meal of the Day
+  isMealOfDay: { type: Boolean, default: false },
+  mealOfDayDate: { type: Date, default: null },
+
+  // Branch Specific Overrides
+  branchOverrides: [{
+    branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant' },
+    price: { type: Number },
+    isAvailable: { type: Boolean },
+    isMealOfDay: { type: Boolean }
+  }],
+
+  // Spice level indicator
+  spiceLevel: { type: Number, default: 0, min: 0, max: 3 }, // 0=none, 1=mild, 2=medium, 3=hot
+
+  // Portion size
+  portionSize: { type: String, enum: ['small', 'regular', 'large', ''], default: '' },
+
+  // Rating from customer feedback
+  rating: { type: Number, default: 0 },
+  ratingCount: { type: Number, default: 0 }
 }, { timestamps: true });
 
 menuItemSchema.index({ restaurantId: 1, categoryId: 1 });
 menuItemSchema.index({ restaurantId: 1, isAvailable: 1 });
+menuItemSchema.index({ restaurantId: 1, isMealOfDay: 1 });
+menuItemSchema.index({ restaurantId: 1, salesCount: -1 });
 
 module.exports = mongoose.model('MenuItem', menuItemSchema);

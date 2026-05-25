@@ -6,7 +6,9 @@ const menuCategorySchema = new mongoose.Schema({
   description: { type: String, default: '' },
   image: { type: String, default: '' },
   displayOrder: { type: Number, default: 0 },
-  isActive: { type: Boolean, default: true }
+  isActive: { type: Boolean, default: true },
+  availableFrom: { type: String, default: '' }, // e.g., '08:00'
+  availableTo: { type: String, default: '' } // e.g., '11:00'
 }, { timestamps: true });
 
 menuCategorySchema.index({ restaurantId: 1, displayOrder: 1 });
