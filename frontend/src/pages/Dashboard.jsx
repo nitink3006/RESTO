@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import { HiOutlineCurrencyRupee, HiOutlineShoppingBag, HiOutlineUsers, HiOutlineTrendingUp, HiOutlineClipboardList } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 
 export default function Dashboard() {
-  const { restaurant } = useAuth();
+  const { activeBranch } = useBranch();
   const [stats, setStats] = useState(null);
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -13,12 +14,12 @@ export default function Dashboard() {
   const { socket } = useSocket();
 
   useEffect(() => {
-    if (restaurant?._id) {
+    if (activeBranch?._id) {
       loadStats();
     } else {
       setLoading(false);
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
@@ -33,9 +34,9 @@ export default function Dashboard() {
   const loadStats = async () => {
     try {
       const [ordersRes, analyticsRes, tablesRes] = await Promise.all([
-        api.getOrderHistory(restaurant._id),
-        api.getAnalytics(restaurant._id),
-        api.getTables(restaurant._id)
+        api.getOrderHistory(activeBranch._id),
+        api.getAnalytics(activeBranch._id),
+        api.getTables(activeBranch._id)
       ]);
       const combined = {
         today: { revenue: 0, orders: 0, avgOrderValue: 0, customers: 0 },
@@ -78,10 +79,10 @@ export default function Dashboard() {
   const safeStats = stats || { today: {}, last7Days: [], orderTypes: {}, recentOrders: [] };
 
   const statCards = [
-    { label: "Today's Revenue", value: `₹${(safeStats.today?.revenue || 0).toLocaleString()}`, icon: <HiOutlineCurrencyRupee />, color: '#00e676', bg: 'rgba(0,230,118,0.1)' },
-    { label: "Today's Orders", value: safeStats.today?.orders || 0, icon: <HiOutlineShoppingBag />, color: '#ff6b35', bg: 'rgba(255,107,53,0.1)' },
-    { label: 'Avg Order Value', value: `₹${Math.round(safeStats.today?.avgOrderValue || 0)}`, icon: <HiOutlineTrendingUp />, color: '#ffc107', bg: 'rgba(255,193,7,0.1)' },
-    { label: 'Total Customers', value: safeStats.today?.customers || 0, icon: <HiOutlineUsers />, color: '#00b0ff', bg: 'rgba(0,176,255,0.1)' },
+    { label: "Today's Revenue", value: `₹${(safeStats.today?.revenue || 0).toLocaleString()}`, icon: <HiOutlineCurrencyRupee />, color: 'var(--success)', bg: 'var(--success-bg)' },
+    { label: "Today's Orders", value: safeStats.today?.orders || 0, icon: <HiOutlineShoppingBag />, color: 'var(--accent)', bg: 'var(--accent-glow)' },
+    { label: 'Avg Order Value', value: `₹${Math.round(safeStats.today?.avgOrderValue || 0)}`, icon: <HiOutlineTrendingUp />, color: 'var(--warning)', bg: 'var(--warning-bg)' },
+    { label: 'Total Customers', value: safeStats.today?.customers || 0, icon: <HiOutlineUsers />, color: 'var(--info)', bg: 'var(--info-bg)' },
   ];
 
   return (
@@ -181,12 +182,12 @@ export default function Dashboard() {
           <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 20 }}>🪑 Table Status Overview</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
             {[
-              { label: 'Available', count: tables.filter(t => t.status === 'available').length, color: '#00e676' },
-              { label: 'Occupied', count: tables.filter(t => t.status === 'occupied').length, color: '#ff6b35' },
-              { label: 'Maintenance', count: tables.filter(t => t.status === 'maintenance').length, color: '#ff1744' },
-              { label: 'Reserved', count: tables.filter(t => t.status === 'reserved').length, color: '#ffc107' },
+              { label: 'Available', count: tables.filter(t => t.status === 'available').length, color: 'var(--success)' },
+              { label: 'Occupied', count: tables.filter(t => t.status === 'occupied').length, color: 'var(--accent)' },
+              { label: 'Maintenance', count: tables.filter(t => t.status === 'maintenance').length, color: 'var(--danger)' },
+              { label: 'Reserved', count: tables.filter(t => t.status === 'reserved').length, color: 'var(--warning)' },
             ].map((s, i) => (
-              <div key={i} style={{ background: 'var(--bg-tertiary)', padding: '12px 16px', borderRadius: 12, borderLeft: `4px solid ${s.color}` }}>
+              <div key={i} style={{ background: 'var(--bg-tertiary)', padding: '12px 16px', borderRadius: 16, border: '1px solid var(--glass-border-dark)', borderLeft: `4px solid ${s.color}` }}>
                 <div style={{ fontSize: '1.2rem', fontWeight: 800 }}>{s.count}</div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{s.label}</div>
               </div>
@@ -198,10 +199,10 @@ export default function Dashboard() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {tables.map(t => (
                 <div key={t._id} style={{ 
-                  width: 32, height: 32, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 700,
-                  background: t.status === 'occupied' ? '#ff6b35' : t.status === 'maintenance' ? '#ff1744' : 'var(--bg-elevated)',
+                  width: 36, height: 36, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 700,
+                  background: t.status === 'occupied' ? 'var(--accent)' : t.status === 'maintenance' ? 'var(--danger)' : 'var(--bg-tertiary)',
                   color: (t.status === 'occupied' || t.status === 'maintenance') ? '#fff' : 'var(--text-muted)',
-                  border: t.status === 'available' ? '1px solid var(--glass-border)' : 'none'
+                  border: '1px solid var(--glass-border-dark)', boxShadow: 'var(--shadow-sm)'
                 }} title={`Table ${t.tableNumber} - ${t.status}`}>
                   {t.tableNumber}
                 </div>
@@ -223,12 +224,10 @@ export default function Dashboard() {
               { label: 'Add Table', icon: '🪑', desc: 'Table Setup', link: '/tables' },
               { label: 'Add Staff', icon: '👤', desc: 'Team Member', link: '/staff' },
             ].map((action, i) => (
-              <a key={i} href={action.link} style={{ padding: 16, background: 'var(--bg-tertiary)', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit', transition: 'var(--transition-base)' }}
-                onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-hover)'}
-                onMouseLeave={e => e.currentTarget.style.background = 'var(--bg-tertiary)'}>
+              <a key={i} href={action.link} className="glass-card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}>
                 <span style={{ fontSize: '1.5rem' }}>{action.icon}</span>
                 <div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{action.label}</div>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>{action.label}</div>
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{action.desc}</div>
                 </div>
               </a>

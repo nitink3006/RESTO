@@ -13,8 +13,9 @@ import StaffManagement from './pages/StaffManagement';
 import KitchenDisplay from './pages/KitchenDisplay';
 import RestaurantSettings from './pages/RestaurantSettings';
 import CustomerMenu from './pages/CustomerMenu';
-import SetupRestaurant from './pages/SetupRestaurant';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
+import SuperAdminPlans from './pages/SuperAdminPlans';
+import SetupRestaurant from './pages/SetupRestaurant';
 import OrderHistory from './pages/OrderHistory';
 import Analytics from './pages/Analytics';
 import ManualInvoice from './pages/ManualInvoice';
@@ -35,6 +36,8 @@ function RoleBasedRedirect({ user }) {
   return <Navigate to="/dashboard" />;
 }
 
+import { BranchProvider } from './context/BranchContext';
+
 function AppRoutes() {
   const { user, restaurant } = useAuth();
   return (
@@ -46,17 +49,18 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
         <Route index element={<RoleBasedRedirect user={user} />} />
         <Route path="admin" element={user?.role === 'superadmin' ? <SuperAdminDashboard /> : <Navigate to="/" />} />
-        <Route path="dashboard" element={user?.role === 'owner' ? (restaurant ? <Dashboard /> : <Navigate to="/setup" />) : <Navigate to="/" />} />
+        <Route path="admin/plans" element={user?.role === 'superadmin' ? <SuperAdminPlans /> : <Navigate to="/" />} />
+        <Route path="dashboard" element={['owner', 'manager'].includes(user?.role) ? (restaurant ? <Dashboard /> : <Navigate to="/setup" />) : <Navigate to="/" />} />
         <Route path="menu" element={<MenuManagement />} />
-        <Route path="tables" element={!['kitchen', 'staff'].includes(user?.role) ? <TableManagement /> : <Navigate to="/" />} />
+        <Route path="tables" element={!['kitchen'].includes(user?.role) ? <TableManagement /> : <Navigate to="/" />} />
         <Route path="orders" element={<OrdersPage />} />
-        <Route path="staff" element={user?.role === 'owner' ? <StaffManagement /> : <Navigate to="/" />} />
+        <Route path="staff" element={['owner', 'manager'].includes(user?.role) ? <StaffManagement /> : <Navigate to="/" />} />
         <Route path="kitchen" element={user?.role !== 'waiter' ? <KitchenDisplay /> : <Navigate to="/" />} />
-        <Route path="kitchen-board" element={user?.role === 'owner' ? <KitchenBoard /> : <Navigate to="/" />} />
+        <Route path="kitchen-board" element={['owner', 'manager'].includes(user?.role) ? <KitchenBoard /> : <Navigate to="/" />} />
         <Route path="settings" element={user?.role === 'owner' ? <RestaurantSettings /> : <Navigate to="/" />} />
-        <Route path="history" element={user?.role === 'owner' ? <OrderHistory /> : <Navigate to="/" />} />
-        <Route path="analytics" element={user?.role === 'owner' ? <Analytics /> : <Navigate to="/" />} />
-        <Route path="invoices" element={user?.role === 'owner' ? <ManualInvoice /> : <Navigate to="/" />} />
+        <Route path="history" element={['owner', 'manager'].includes(user?.role) ? <OrderHistory /> : <Navigate to="/" />} />
+        <Route path="analytics" element={['owner', 'manager'].includes(user?.role) ? <Analytics /> : <Navigate to="/" />} />
+        <Route path="invoices" element={['owner', 'manager'].includes(user?.role) ? <ManualInvoice /> : <Navigate to="/" />} />
       </Route>
     </Routes>
   );
@@ -66,10 +70,12 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <SocketProvider>
-          <AppRoutes />
-          <Toaster position="top-right" toastOptions={{ className: 'toast-custom', duration: 3000 }} />
-        </SocketProvider>
+        <BranchProvider>
+          <SocketProvider>
+            <AppRoutes />
+            <Toaster position="top-right" toastOptions={{ className: 'toast-custom', duration: 3000 }} />
+          </SocketProvider>
+        </BranchProvider>
       </AuthProvider>
     </BrowserRouter>
   );

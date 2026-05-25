@@ -189,6 +189,40 @@ const seedDemoData = async () => {
     { daysAgo: 0, tableIdx: null, custIdx: 3, picks: [5,9,24], status: 'completed', payment: 'paid', method: 'upi', type: 'takeaway' },
   ];
 
+  // Add Combo, Coupon, and Meal of the day for HQ
+  const Combo = require('../models/Combo');
+  const Coupon = require('../models/Coupon');
+
+  if (allItems[6]) {
+    restaurant.mealOfDay = [allItems[6]._id];
+  }
+  
+  await Combo.create({
+    restaurantId: restaurant._id,
+    name: 'Family Special Combo',
+    description: 'Perfect for a family of 4. Includes Butter Chicken, Paneer Tikka, Naan, and Gulab Jamun.',
+    items: [
+      { menuItemId: allItems[6]._id }, // Butter Chicken
+      { menuItemId: allItems[0]._id }, // Paneer Tikka
+    ],
+    comboPrice: 650,
+    originalPrice: 800,
+    isAvailable: true,
+    isVeg: false
+  });
+
+  await Coupon.create({
+    restaurantId: restaurant._id,
+    code: 'WELCOME10',
+    discountType: 'percentage',
+    discountValue: 10,
+    minOrderValue: 300,
+    maxDiscount: 100,
+    usageLimit: 1000,
+    isActive: true,
+    expiryDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+  });
+
   let orderNum = 1001;
   for (const def of orderDefs) {
     const validPicks = def.picks.map(p => allItems[p % allItems.length]).filter(Boolean);

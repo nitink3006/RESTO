@@ -6,6 +6,8 @@ const restaurantSchema = new mongoose.Schema({
   slug: { type: String, unique: true },
   description: { type: String, default: '' },
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  hqId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', default: null }, // Null means it's an HQ, otherwise it's a branch
+  mealOfDay: [{ type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem' }], // Branch-specific meal of the day
   logo: { type: String, default: '' },
   coverImage: { type: String, default: '' },
   cuisine: [{ type: String }],

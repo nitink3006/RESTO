@@ -57,7 +57,9 @@ exports.login = async (req, res) => {
 // @route   GET /api/auth/me
 exports.getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).populate('restaurantId');
+    const user = await User.findById(req.user._id)
+      .populate('restaurantId')
+      .populate('accessibleBranches');
     res.json({ success: true, data: user });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

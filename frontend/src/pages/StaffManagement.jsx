@@ -1,25 +1,27 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCheck } from 'react-icons/hi';
 
 export default function StaffManagement() {
-  const { restaurant } = useAuth();
+  const { user } = useAuth();
+  const { activeBranch } = useBranch();
   const [staff, setStaff] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { if (restaurant?._id) loadStaff(); }, [restaurant]);
+  useEffect(() => { if (activeBranch?._id) loadStaff(); }, [activeBranch]);
 
   const loadStaff = async () => {
-    const res = await api.getStaff(restaurant._id);
+    const res = await api.getStaff(activeBranch._id);
     if (res.success) setStaff(res.data);
     setLoading(false);
   };
 
   const handleAdd = async (data) => {
-    const res = await api.addStaff(restaurant._id, data);
+    const res = await api.addStaff(activeBranch._id, data);
     if (res.success) { toast.success('Staff member added!'); loadStaff(); setShowModal(false); }
     else toast.error(res.message);
   };

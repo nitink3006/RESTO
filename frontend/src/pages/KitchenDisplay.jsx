@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 
 export default function KitchenDisplay() {
-  const { restaurant, user } = useAuth();
+  const { user } = useAuth();
+  const { activeBranch } = useBranch();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const isKitchenMember = user?.role === 'kitchen';
@@ -13,10 +15,10 @@ export default function KitchenDisplay() {
   const { socket } = useSocket();
 
   useEffect(() => {
-    if (restaurant?._id) {
+    if (activeBranch?._id) {
       loadOrders();
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
@@ -63,10 +65,10 @@ export default function KitchenDisplay() {
     let res;
     if (isKitchenMember) {
       // Kitchen member sees only their orders
-      res = await api.getMyKitchenOrders(restaurant._id);
+      res = await api.getMyKitchenOrders(activeBranch._id);
     } else {
       // Owner/staff sees all active orders
-      res = await api.getOrders(restaurant._id, '?status=pending&status=confirmed&status=preparing&status=ready&status=served');
+      res = await api.getOrders(activeBranch._id, '?status=pending&status=confirmed&status=preparing&status=ready&status=served');
     }
     if (res.success) {
       const active = res.data.filter(o => !['completed', 'cancelled'].includes(o.status));

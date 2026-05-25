@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh } from 'react-icons/hi';
+import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh, HiOutlineOfficeBuilding, HiOutlineLocationMarker, HiOutlinePlus } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 
 export default function RestaurantSettings() {
-  const { restaurant, setRestaurant, fetchUser } = useAuth();
+  const { user, restaurant, setRestaurant, fetchUser } = useAuth();
+  const { activeBranch, branches } = useBranch();
   const [form, setForm] = useState(null);
   const [qrUrl, setQrUrl] = useState('');
   const [menuUrl, setMenuUrl] = useState('');
@@ -28,31 +30,37 @@ export default function RestaurantSettings() {
   }, [socket, fetchUser]);
 
   useEffect(() => {
-    if (restaurant) {
+    const handleOpenBranches = () => setActiveTab('branches');
+    window.addEventListener('open-branches', handleOpenBranches);
+    return () => window.removeEventListener('open-branches', handleOpenBranches);
+  }, []);
+
+  useEffect(() => {
+    if (activeBranch) {
       setForm({
-        name: restaurant.name || '',
-        slug: restaurant.slug || '',
-        description: restaurant.description || '',
-        gstNumber: restaurant.gstNumber || '',
-        fssaiNumber: restaurant.fssaiNumber || '',
-        'contact.phone': restaurant.contact?.phone || '',
-        'contact.email': restaurant.contact?.email || '',
-        'address.street': restaurant.address?.street || '',
-        'address.city': restaurant.address?.city || '',
-        'address.state': restaurant.address?.state || '',
-        'address.pincode': restaurant.address?.pincode || '',
-        'settings.taxRate': restaurant.settings?.taxRate || 5,
-        'settings.serviceCharge': restaurant.settings?.serviceCharge || 0,
-        'settings.autoAcceptOrders': restaurant.settings?.autoAcceptOrders ?? true,
-        'settings.enableDineIn': restaurant.settings?.enableDineIn ?? true,
-        'settings.enableTakeaway': restaurant.settings?.enableTakeaway ?? true,
-        'settings.enableDelivery': restaurant.settings?.enableDelivery ?? false,
-        'settings.enableLoyalty': restaurant.settings?.enableLoyalty ?? false,
+        name: activeBranch.name || '',
+        slug: activeBranch.slug || '',
+        description: activeBranch.description || '',
+        gstNumber: activeBranch.gstNumber || '',
+        fssaiNumber: activeBranch.fssaiNumber || '',
+        'contact.phone': activeBranch.contact?.phone || '',
+        'contact.email': activeBranch.contact?.email || '',
+        'address.street': activeBranch.address?.street || '',
+        'address.city': activeBranch.address?.city || '',
+        'address.state': activeBranch.address?.state || '',
+        'address.pincode': activeBranch.address?.pincode || '',
+        'settings.taxRate': activeBranch.settings?.taxRate || 5,
+        'settings.serviceCharge': activeBranch.settings?.serviceCharge || 0,
+        'settings.autoAcceptOrders': activeBranch.settings?.autoAcceptOrders ?? true,
+        'settings.enableDineIn': activeBranch.settings?.enableDineIn ?? true,
+        'settings.enableTakeaway': activeBranch.settings?.enableTakeaway ?? true,
+        'settings.enableDelivery': activeBranch.settings?.enableDelivery ?? false,
+        'settings.enableLoyalty': activeBranch.settings?.enableLoyalty ?? false,
       });
-      setQrUrl(restaurant.qrCodeUrl || '');
-      setMenuUrl(`${window.location.origin}/menu/${restaurant.slug}`);
+      setQrUrl(activeBranch.qrCodeUrl || '');
+      setMenuUrl(`${window.location.origin}/menu/${activeBranch.slug}`);
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   const handleSave = async () => {
     setLoading(true);
@@ -71,14 +79,17 @@ export default function RestaurantSettings() {
         enableLoyalty: form['settings.enableLoyalty'],
       }
     };
-    const res = await api.updateRestaurant(restaurant._id, data);
+    const res = await api.updateRestaurant(activeBranch._id, data);
     setLoading(false);
-    if (res.success) { setRestaurant(res.data); toast.success('Settings saved!'); }
+    if (res.success) { 
+      if (activeBranch._id === restaurant._id) setRestaurant(res.data);
+      toast.success('Settings saved!'); 
+    }
     else toast.error(res.message);
   };
 
   const handleRegenQR = async () => {
-    const res = await api.regenerateQR(restaurant._id);
+    const res = await api.regenerateQR(activeBranch._id);
     if (res.success) { setQrUrl(res.data.qrCodeUrl); setMenuUrl(res.data.menuUrl); toast.success('QR regenerated!'); }
   };
 
@@ -90,6 +101,11 @@ export default function RestaurantSettings() {
     { id: 'billing', label: '💰 Billing' },
     { id: 'features', label: '⚙️ Features' },
   ];
+
+  const currentPlan = activeBranch?.subscription?.plan || 'basic';
+  if (!activeBranch?.hqId) {
+    tabs.push({ id: 'branches', label: '🏢 Branches' });
+  }
 
   return (
     <div className="animate-fadeIn">
@@ -219,6 +235,93 @@ export default function RestaurantSettings() {
           </div>
         </div>
       )}
+
+      {activeTab === 'branches' && !activeBranch?.hqId && (
+        currentPlan === 'enterprise' ? (
+          <BranchesTab hqId={restaurant._id} currentBranches={branches.filter(b => !b.isHQ)} />
+        ) : (
+          <div className="glass-card" style={{ padding: '60px 40px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ fontSize: '4rem', marginBottom: 20 }}>🏢</div>
+            <h2 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: 12 }}>Multi-Branch Management</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '1.1rem', maxWidth: 500, marginBottom: 32, lineHeight: 1.6 }}>
+              Expand your restaurant empire! Add and manage multiple outlets from a single dashboard. This feature requires the <strong>Enterprise Plan</strong>.
+            </p>
+            <button className="btn btn-primary btn-lg" style={{ background: 'var(--accent-gradient)' }} onClick={() => setActiveTab('billing')}>
+              Upgrade Subscription
+            </button>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function BranchesTab({ hqId, currentBranches }) {
+  const [form, setForm] = useState({ name: '', slug: '', managerEmail: '', managerPassword: '', managerName: '' });
+  const [loading, setLoading] = useState(false);
+
+  const handleCreate = async () => {
+    if (!form.name || !form.slug || !form.managerEmail || !form.managerPassword) {
+      return toast.error('Please fill in all fields');
+    }
+    setLoading(true);
+    const res = await api.createBranch(hqId, form);
+    setLoading(false);
+    if (res.success) {
+      toast.success('Branch created successfully!');
+      setTimeout(() => window.location.reload(), 1500); // Reload to fetch new branch access
+    } else {
+      toast.error(res.message);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div className="glass-card" style={{ padding: 32 }}>
+        <div className="flex-between" style={{ marginBottom: 24 }}>
+          <h3 style={{ fontWeight: 700 }}>Your Branches</h3>
+          <span className="badge badge-accent">{currentBranches.length} Branches</span>
+        </div>
+        
+        {currentBranches.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-icon">🏢</div>
+            <div className="empty-state-title">No branches yet</div>
+            <div className="empty-state-text">Expand your restaurant empire! Multi-branch requires Pro or Enterprise subscription.</div>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+            {currentBranches.map(b => (
+              <div key={b._id} style={{ padding: 20, background: 'var(--bg-tertiary)', borderRadius: 12, border: '1px solid var(--glass-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <HiOutlineLocationMarker className="text-accent" size={20} />
+                  <h4 style={{ fontWeight: 700, fontSize: '1.1rem' }}>{b.name}</h4>
+                </div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>/{b.slug}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="glass-card" style={{ padding: 32 }}>
+        <h3 style={{ marginBottom: 24, fontWeight: 700 }}>Add New Branch</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
+          <div className="input-group"><label>Branch Name *</label><input className="input" placeholder="Downtown Outlet" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
+          <div className="input-group"><label>Branch URL Slug *</label><input className="input" placeholder="myresto-downtown" value={form.slug} onChange={e => setForm({...form, slug: e.target.value})} /></div>
+          
+          <div className="input-group" style={{ gridColumn: 'span 2', marginTop: 16 }}>
+            <h4 style={{ fontWeight: 600, marginBottom: 8 }}>Branch Manager Credentials</h4>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: 12 }}>A new user account will be created for the Branch Manager. They can log in to manage this specific branch.</p>
+          </div>
+          <div className="input-group"><label>Manager Name</label><input className="input" placeholder="John Doe" value={form.managerName} onChange={e => setForm({...form, managerName: e.target.value})} /></div>
+          <div className="input-group"><label>Manager Email *</label><input className="input" type="email" placeholder="manager@branch.com" value={form.managerEmail} onChange={e => setForm({...form, managerEmail: e.target.value})} /></div>
+          <div className="input-group"><label>Manager Password *</label><input className="input" type="password" placeholder="Min 6 chars" value={form.managerPassword} onChange={e => setForm({...form, managerPassword: e.target.value})} /></div>
+        </div>
+        <button className="btn btn-primary" onClick={handleCreate} disabled={loading}>
+          <HiOutlinePlus /> {loading ? 'Creating...' : 'Create Branch'}
+        </button>
+      </div>
     </div>
   );
 }
