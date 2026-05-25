@@ -9,8 +9,21 @@ const QRCode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const Plan = require('../models/Plan');
 
 const seedDemoData = async () => {
+  // Seed Plans
+  const existingPlans = await Plan.countDocuments();
+  if (existingPlans === 0) {
+    const plans = [
+      { planId: 'basic', label: 'Basic Plan', price: '₹999/mo', features: ['Table Booking', 'QR Booking', 'Billing & Invoice', 'Waiter Management', 'Menu Management'], color: '#a8a29e', isActive: true, displayOrder: 1 },
+      { planId: 'pro', label: 'Pro Plan', price: '₹2499/mo', features: ['All Basic Features', 'Kitchen Display System (KDS)', 'Advanced Analytics', 'Staff Management'], color: '#fbbf24', isActive: true, displayOrder: 2 },
+      { planId: 'enterprise', label: 'Enterprise Plan', price: '₹4999/mo', features: ['All Pro Features', 'Multi-Branch Support', 'Custom Domain', 'White-labeling'], color: '#f87171', isActive: true, displayOrder: 3 }
+    ];
+    await Plan.insertMany(plans);
+    console.log('  📦 Demo Plans created.');
+  }
+
   const existingUser = await User.findOne({ email: 'owner@demo.com' });
   if (existingUser) { console.log('📋 Demo data already exists. Skipping seed.'); return; }
 
@@ -35,7 +48,17 @@ const seedDemoData = async () => {
     address: { street: '42, MG Road', city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
     contact: { phone: '+91 9876543210', email: 'hello@spicekitchen.in' },
     gstNumber: '27AAPFU0939F1ZV', fssaiNumber: '11521999000123',
-    settings: { taxRate: 5, serviceCharge: 0, autoAcceptOrders: true, enableDineIn: true, enableTakeaway: true, enableLoyalty: true }
+    settings: { taxRate: 5, serviceCharge: 0, autoAcceptOrders: true, enableDineIn: true, enableTakeaway: true, enableLoyalty: true },
+    subscription: { plan: 'enterprise', isActive: true }
+  });
+
+  const branch = await Restaurant.create({
+    name: 'The Spice Kitchen - Downtown', slug: 'spice-kitchen-downtown', hqId: restaurant._id, ownerId: owner._id,
+    cuisine: ['Indian', 'Chinese', 'Continental'],
+    address: { street: '15, Downtown Avenue', city: 'Mumbai', state: 'Maharashtra', pincode: '400002' },
+    contact: { phone: '+91 9876543211', email: 'downtown@spicekitchen.in' },
+    settings: restaurant.settings,
+    subscription: { plan: 'enterprise', isActive: true }
   });
 
   // Generate QR
@@ -46,6 +69,7 @@ const seedDemoData = async () => {
   await restaurant.save();
 
   owner.restaurantId = restaurant._id;
+  owner.accessibleBranches = [restaurant._id, branch._id];
   await owner.save();
 
   // Staff

@@ -71,6 +71,10 @@ app.get('/api/debug', async (req, res) => {
 
 
 
+
+
+
+
 // Health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
 
