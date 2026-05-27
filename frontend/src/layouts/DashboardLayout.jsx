@@ -37,7 +37,7 @@ export default function DashboardLayout() {
         if (!data.targetRoles.includes(user?.role) && !['superadmin', 'owner'].includes(user?.role)) return;
         setNotifications(prev => [data, ...prev]);
         setUnreadCount(prev => prev + 1);
-        toast(data.message, { icon: data.type === 'order' ? '🍽️' : '🔔' });
+        toast(data.message, { icon: data.type === 'order' ? '🍽️' : data.type === 'payment' ? '💳' : '🔔' });
       };
 
       const handleNewOrder = (data) => {

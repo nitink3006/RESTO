@@ -60,6 +60,7 @@ app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/coupons', require('./routes/coupon'));
 app.use('/api/plans', require('./routes/planRoutes'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/upload', require('./routes/upload'));
 
 app.get('/api/debug', async (req, res) => {
   const User = require('./models/User');

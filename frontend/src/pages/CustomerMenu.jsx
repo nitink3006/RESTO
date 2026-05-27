@@ -4,7 +4,7 @@ import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Leaf, Flame, Star, Utensils, X, Check, User, Info, ArrowLeft, ArrowRight, Search, Plus, Minus, Heart, CircleDot } from 'lucide-react';
+import { Leaf, Flame, Star, Utensils, X, Check, User, Info, ArrowLeft, ArrowRight, Search, Plus, Minus, Heart, CircleDot, ChevronDown } from 'lucide-react';
 
 export default function CustomerMenu() {
   const { slug } = useParams();
@@ -16,6 +16,7 @@ export default function CustomerMenu() {
   const [view, setView] = useState('welcome');
   const [activeCategory, setActiveCategory] = useState(null);
   const [vegOnly, setVegOnly] = useState(false);
+  const [nonVegOnly, setNonVegOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [placedOrder, setPlacedOrder] = useState(null);
@@ -253,7 +254,7 @@ export default function CustomerMenu() {
     const tbl = tables.find(t => String(t.tableNumber) === String(customer.tableNumber));
     const occupyId = tbl?._id || tableIdFromQR;
     if (occupyId) {
-      await api.occupyTable(occupyId);
+      await api.occupyTable(occupyId, { name: customer.name, phone: customer.phone });
     }
     
     setView('menu');
@@ -288,7 +289,7 @@ export default function CustomerMenu() {
     <div style={S.page}><Toaster />
       <div style={S.card}>
         <div style={{ fontSize: '3.5rem', textAlign: 'center', marginBottom: 12 }}>
-          {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? '<Flame size={14} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} />' : '🎉'}
+          {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? <Flame size={48} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> : '🎉'}
         </div>
         <h2 style={S.h2}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
         <p style={{ textAlign: 'center', color: '#888', marginBottom: 20 }}>Order #{placedOrder.orderNumber}</p>
@@ -307,7 +308,7 @@ export default function CustomerMenu() {
             const done = ['confirmed','preparing','ready','served'].indexOf(placedOrder.status) >= i;
             return (<div key={s} style={{ textAlign: 'center', flex: 1 }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: done ? '#ff6b35' : '#eee', color: done ? '#fff' : '#aaa', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px', fontWeight: 700, fontSize: '0.8rem' }}>
-                {done ? '<Check size={14} />' : i + 1}
+                {done ? <Check size={14} /> : i + 1}
               </div>
               <div style={{ fontSize: '0.65rem', color: done ? '#ff6b35' : '#aaa', textTransform: 'capitalize', fontWeight: 600 }}>{s}</div>
             </div>);
@@ -318,7 +319,7 @@ export default function CustomerMenu() {
         <div style={{ background: 'var(--bg-tertiary)', borderRadius: 16, padding: 16, marginBottom: 16, border: '1px solid var(--glass-border-dark)' }}>
           {placedOrder.items?.map((it, i) => (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: i < placedOrder.items.length - 1 ? '1px solid var(--glass-border)' : 'none' }}>
-              <span style={{ color: 'var(--text-primary)' }}>{it.isVeg ? '<CircleDot size={12} color="#10b981" />' : '<CircleDot size={12} color="#ef4444" />'} {it.name} ×{it.quantity}</span>
+              <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>{it.isVeg ? <CircleDot size={12} color="#10b981" /> : <CircleDot size={12} color="#ef4444" />} {it.name} ×{it.quantity}</span>
               <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>₹{(it.price * it.quantity).toFixed(0)}</span>
             </div>
           ))}
@@ -475,7 +476,7 @@ export default function CustomerMenu() {
     return currentMinutes >= fromMin && currentMinutes <= toMin;
   });
 
-  const filtered = timeFilteredMenu.map(c => ({ ...c, items: (c.items || []).filter(it => (!vegOnly || it.isVeg) && (!searchQuery || it.name.toLowerCase().includes(searchQuery.toLowerCase()))) }));
+  const filtered = timeFilteredMenu.map(c => ({ ...c, items: (c.items || []).filter(it => (!vegOnly || it.isVeg) && (!nonVegOnly || !it.isVeg) && (!searchQuery || it.name.toLowerCase().includes(searchQuery.toLowerCase()))) }));
 
   const currentTable = scannedTable || tables.find(t => String(t.tableNumber) === String(customer.tableNumber)) || tables.find(t => t._id === tableIdFromQR);
   const assignedWaiterName = currentTable?.assignedWaiter?.name || currentTable?.assignedWaiter;
@@ -496,119 +497,162 @@ export default function CustomerMenu() {
           </div>
         </div>
         
-        {publicBranches.length > 1 && (
-          <div style={{ position: 'relative' }}>
-            <select 
-              style={{ 
-                appearance: 'none', background: 'var(--bg-tertiary)', border: '1px solid var(--glass-border-dark)', 
-                color: 'var(--text-primary)', padding: '6px 28px 6px 12px', borderRadius: '20px', 
-                fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', maxWidth: '120px', textOverflow: 'ellipsis' 
-              }}
-              value={restaurant.slug}
-              onChange={(e) => window.location.href = `/menu/${e.target.value}`}
-            >
-              {publicBranches.map(b => (
-                <option key={b._id} value={b.slug}>
-                  {b.isHQ ? '🏢 ' : '📍 '}{b.name}
-                </option>
-              ))}
-            </select>
-            <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }}>
-              <ChevronDown size={12} />
-            </div>
-          </div>
-        )}
+        {/* Branch indicator removed */}
       </div>
 
       {/* Search */}
-      <div style={{ padding: '10px 16px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--glass-border-dark)' }}>
+      <div style={{ padding: '12px 16px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--glass-border-dark)' }}>
         <div style={{ position: 'relative' }}>
-          <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 11 }} />
-          <input style={{ width: '100%', padding: '10px 14px 10px 36px', border: '1.5px solid transparent', borderRadius: 12, fontSize: '0.88rem', outline: 'none', background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }} placeholder="Search dishes..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+          <Search size={18} color="var(--text-muted)" style={{ position: 'absolute', left: 14, top: 12 }} />
+          <input style={{ width: '100%', padding: '12px 14px 12px 42px', border: '1px solid var(--glass-border-dark)', borderRadius: 16, fontSize: '0.9rem', outline: 'none', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }} placeholder="Search for dishes..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
         </div>
-        <div style={{ marginTop: 8 }}>
-          <button style={{ padding: '5px 14px', borderRadius: 20, border: `1px solid ${vegOnly ? 'var(--success)' : 'transparent'}`, background: vegOnly ? 'var(--success-bg)' : 'var(--bg-tertiary)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', color: vegOnly ? 'var(--success)' : 'var(--text-secondary)', transition: 'all 0.2s' }} onClick={() => setVegOnly(!vegOnly)}><CircleDot size={12} color="#10b981" /> Veg Only</button>
+        <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 24, border: `1px solid ${vegOnly ? '#2e7d32' : 'var(--glass-border-dark)'}`, background: vegOnly ? '#e8f5e9' : 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s', boxShadow: vegOnly ? '0 2px 8px rgba(46,125,50,0.15)' : '0 2px 4px rgba(0,0,0,0.02)' }} onClick={() => { setVegOnly(!vegOnly); if (!vegOnly) setNonVegOnly(false); }}>
+            <div style={{ width: 14, height: 14, border: `1.5px solid ${vegOnly ? '#2e7d32' : 'var(--text-muted)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 3 }}><div style={{ width: 6, height: 6, borderRadius: '50%', background: vegOnly ? '#2e7d32' : 'var(--text-muted)' }} /></div>
+            <span style={{ fontSize: '0.85rem', fontWeight: vegOnly ? 700 : 600, color: vegOnly ? '#2e7d32' : 'var(--text-secondary)' }}>Veg</span>
+          </div>
+          
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderRadius: 24, border: `1px solid ${nonVegOnly ? '#c62828' : 'var(--glass-border-dark)'}`, background: nonVegOnly ? '#ffebee' : 'var(--bg-tertiary)', cursor: 'pointer', transition: 'all 0.2s', boxShadow: nonVegOnly ? '0 2px 8px rgba(198,40,40,0.15)' : '0 2px 4px rgba(0,0,0,0.02)' }} onClick={() => { setNonVegOnly(!nonVegOnly); if (!nonVegOnly) setVegOnly(false); }}>
+            <div style={{ width: 14, height: 14, border: `1.5px solid ${nonVegOnly ? '#c62828' : 'var(--text-muted)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 3 }}><div style={{ width: 6, height: 6, borderRadius: '50%', background: nonVegOnly ? '#c62828' : 'var(--text-muted)' }} /></div>
+            <span style={{ fontSize: '0.85rem', fontWeight: nonVegOnly ? 700 : 600, color: nonVegOnly ? '#c62828' : 'var(--text-secondary)' }}>Non-Veg</span>
+          </div>
         </div>
       </div>
 
-      {/* Category tabs */}
-      <div style={{ display: 'flex', gap: 8, padding: '10px 16px', overflowX: 'auto', background: 'var(--glass-bg)', backdropFilter: 'blur(20px)', borderBottom: '1px solid var(--glass-border-dark)', position: 'sticky', top: 60, zIndex: 40 }}>
-        {timeFilteredMenu.map(c => <button key={c._id} style={{ padding: '7px 16px', borderRadius: 20, border: `1px solid ${activeCategory === c._id ? 'var(--accent)' : 'transparent'}`, background: activeCategory === c._id ? 'var(--accent)' : 'var(--bg-tertiary)', color: activeCategory === c._id ? '#fff' : 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }} onClick={() => setActiveCategory(c._id)}>{c.name}</button>)}
+      {/* Categories (Sticky) */}
+      <div style={{ position: 'sticky', top: 58, zIndex: 40, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(0,0,0,0.05)', padding: '12px 16px', overflowX: 'auto', display: 'flex', gap: 10, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}>
+        {filtered.map(category => (
+          <button 
+            key={category._id} 
+            onClick={() => {
+              setActiveCategory(category._id);
+              const el = document.getElementById(`cat_${category._id}`);
+              if (el) {
+                const y = el.getBoundingClientRect().top + window.scrollY - 120;
+                window.scrollTo({ top: y, behavior: 'smooth' });
+              }
+            }}
+            style={{
+              padding: '6px 16px',
+              borderRadius: '20px',
+              border: 'none',
+              background: activeCategory === category._id ? 'var(--accent)' : 'var(--bg-secondary)',
+              color: activeCategory === category._id ? '#fff' : 'var(--text-secondary)',
+              fontWeight: activeCategory === category._id ? 700 : 600,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              boxShadow: activeCategory === category._id ? '0 4px 10px rgba(255,107,53,0.3)' : 'none',
+              transition: 'all 0.2s'
+            }}
+          >
+            {category.name}
+          </button>
+        ))}
       </div>
 
-      {/* Items */}
-      <div style={{ padding: '0 0 120px' }}>
+      {/* Promo Sections (Highlights) */}
+      {(!searchQuery && (mealOfDay.length > 0 || combos.length > 0 || coupons.length > 0)) && (
+        <div style={{ padding: '16px 0 12px', background: 'var(--bg-primary)' }}>
+          <div style={{ padding: '0 16px', marginBottom: 16 }}>
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.3px', display: 'flex', alignItems: 'center', gap: 6 }}>
+              Top Picks For You ✨
+            </h2>
+          </div>
+          <div style={{ display: 'flex', gap: 14, overflowX: 'auto', padding: '0 16px 16px 16px', scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
+            
+            {/* 1. Coupons (Offers) */}
+            {coupons.map(coupon => (
+              <div key={`cp_${coupon._id}`} style={{ minWidth: 230, maxWidth: 230, background: 'linear-gradient(135deg, #e3f2fd 0%, #e1f5fe 100%)', border: '1px solid #bbdefb', borderRadius: 20, padding: 14, flexShrink: 0, boxShadow: '0 4px 12px rgba(33,150,243,0.12)', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
+                <div style={{ position: 'absolute', right: -15, top: -20, fontSize: '6rem', opacity: 0.08, color: '#1565c0', fontWeight: 900 }}>%</div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#1565c0', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.5px' }}>OFFER</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#1565c0', marginBottom: 4, letterSpacing: '0.5px' }}>{coupon.discountType === 'percentage' ? `${coupon.discountValue}% OFF` : `₹${coupon.discountValue} OFF`}</div>
+                <div style={{ fontSize: '0.75rem', color: '#1976d2', marginBottom: 16, fontWeight: 700 }}>
+                  {coupon.minOrderAmount > 0 ? `Above ₹${coupon.minOrderAmount}` : 'No Min Order'}
+                </div>
+                <div style={{ marginTop: 'auto', background: '#fff', padding: '8px 12px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1.5px dashed #90caf9' }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#1565c0', letterSpacing: '1px' }}>{coupon.code}</span>
+                  <button style={{ background: 'transparent', color: '#1976d2', border: 'none', fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer' }} onClick={() => { navigator.clipboard.writeText(coupon.code); toast.success(`Code ${coupon.code} copied!`); }}>COPY</button>
+                </div>
+              </div>
+            ))}
 
-        {/* Meal of the Day Banner */}
-        {mealOfDay.length > 0 && !searchQuery && (
-          <div style={{ padding: '14px 16px', background: 'linear-gradient(135deg, #f59e0b22, #f9731622)', borderBottom: '1px solid #f59e0b44' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}><Star size={14} fill="#f59e0b" color="#f59e0b" style={{ display: "inline-block", verticalAlign: "middle", marginBottom: "2px" }} /> Today's Special</div>
+            {/* 2. Today's Special */}
             {mealOfDay.map(item => {
               const ci = cart.find(c => c.menuItemId === item._id);
               return (
-                <div key={item._id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '8px 0' }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>{item.isVeg ? '<CircleDot size={12} color="#10b981" />' : '<CircleDot size={12} color="#ef4444" />'} {item.name}</div>
-                    <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#f59e0b' }}>₹{item.discountPrice > 0 ? item.discountPrice : item.price}</div>
-                  </div>
-                  {!ci ? (
-                    <button style={{ padding: '6px 18px', border: '1px solid #f59e0b', borderRadius: 8, background: '#f59e0b22', color: '#f59e0b', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }} onClick={() => handleAddToCartClick(item)}>ADD</button>
-                  ) : (
-                    <span style={{ fontWeight: 700, color: '#f59e0b', fontSize: '0.8rem' }}><Check size={14} /> Added</span>
+                <div key={`sp_${item._id}`} style={{ minWidth: 260, maxWidth: 260, background: 'var(--bg-secondary)', borderRadius: 20, overflow: 'hidden', flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.06)', border: '1px solid var(--glass-border-dark)', display: 'flex', flexDirection: 'column' }}>
+                  {item.image && (
+                    <div style={{ width: '100%', height: 130, position: 'relative' }}>
+                      <img src={item.image.startsWith('http') ? item.image : `${import.meta.env.VITE_BACKEND_URL}${item.image}`} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '50%', background: 'linear-gradient(to top, rgba(0,0,0,0.8), transparent)' }}></div>
+                      <div style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: 10, backdropFilter: 'blur(4px)' }}>SPECIAL</div>
+                      <div style={{ position: 'absolute', bottom: 10, left: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ width: 14, height: 14, border: `1.5px solid ${item.isVeg ? '#2e7d32' : '#c62828'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 3, background: '#fff' }}><div style={{ width: 6, height: 6, borderRadius: '50%', background: item.isVeg ? '#2e7d32' : '#c62828' }} /></div>
+                        <span style={{ color: '#fff', fontWeight: 800, fontSize: '0.95rem', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>{item.name}</span>
+                      </div>
+                    </div>
                   )}
+                  <div style={{ padding: 12, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    {!item.image && (
+                      <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ width: 14, height: 14, border: `1.5px solid ${item.isVeg ? '#2e7d32' : '#c62828'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 3 }}><div style={{ width: 6, height: 6, borderRadius: '50%', background: item.isVeg ? '#2e7d32' : '#c62828' }} /></div>
+                        {item.name}
+                        <span style={{ marginLeft: 'auto', fontSize: '0.65rem', fontWeight: 800, background: 'var(--accent-glow)', color: 'var(--accent)', padding: '2px 6px', borderRadius: 8 }}>SPECIAL</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                        <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-primary)' }}>₹{item.discountPrice > 0 ? item.discountPrice : item.price}</div>
+                        {item.discountPrice > 0 && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>₹{item.price}</div>}
+                      </div>
+                      {!ci ? (
+                        <button style={{ padding: '6px 20px', background: 'rgba(255,107,53,0.1)', color: '#ff6b35', border: '1px solid rgba(255,107,53,0.3)', borderRadius: 10, fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => handleAddToCartClick(item)}>ADD</button>
+                      ) : (
+                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Added</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               );
             })}
-          </div>
-        )}
 
-        {/* Combos Section */}
-        {combos.length > 0 && !searchQuery && (
-          <div style={{ padding: '14px 16px', background: 'linear-gradient(135deg, var(--accent-glow), transparent)', borderBottom: '1px solid var(--glass-border-dark)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}><Flame size={14} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> Combo Deals</div>
-            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 4 }}>
-              {combos.map(combo => (
-                <div key={combo._id} style={{ minWidth: 220, background: 'var(--bg-secondary)', borderRadius: 14, padding: 14, border: '1px solid var(--glass-border-dark)', flexShrink: 0 }}>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: 4, color: 'var(--text-primary)' }}>{combo.isVeg ? '<CircleDot size={12} color="#10b981" />' : '<CircleDot size={12} color="#ef4444" />'} {combo.name}</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: 6 }}>{combo.items?.map(ci => ci.menuItemId?.name).filter(Boolean).join(' + ')}</div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 8 }}>
-                    <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--accent)' }}>₹{combo.comboPrice}</span>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>₹{combo.originalPrice}</span>
-                    <span style={{ fontSize: '0.6rem', fontWeight: 700, background: 'var(--success-bg)', color: 'var(--success)', padding: '1px 6px', borderRadius: 4 }}>SAVE ₹{combo.originalPrice - combo.comboPrice}</span>
+            {/* 3. Combos */}
+            {combos.map(combo => {
+              const comboAdded = cart.some(c => c.isCombo === combo.name);
+              return (
+                <div key={`co_${combo._id}`} style={{ minWidth: 260, maxWidth: 260, background: 'linear-gradient(to bottom right, var(--bg-secondary), var(--bg-tertiary))', border: '1px solid var(--glass-border-dark)', borderRadius: 20, padding: 14, flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.04)', display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ width: 14, height: 14, border: `1.5px solid ${combo.isVeg ? '#2e7d32' : '#c62828'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 3 }}><div style={{ width: 6, height: 6, borderRadius: '50%', background: combo.isVeg ? '#2e7d32' : '#c62828' }} /></div>
+                      {combo.name}
+                    </div>
+                    <div style={{ background: '#ffebee', color: '#c62828', padding: '4px 8px', borderRadius: 8, fontSize: '0.65rem', fontWeight: 800 }}>COMBO</div>
                   </div>
-                  <button style={{ width: '100%', padding: '7px', border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--accent-glow)', color: 'var(--accent)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }} onClick={() => addComboToCart(combo)}>ADD COMBO</button>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 16, lineHeight: 1.4 }}>{combo.items?.map(ci => ci.menuItemId?.name).filter(Boolean).join(' • ')}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 'auto' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)' }}>₹{combo.comboPrice}</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>₹{combo.originalPrice}</div>
+                    </div>
+                    {!comboAdded ? (
+                      <button style={{ padding: '6px 20px', background: '#fff', color: '#ff6b35', border: '1px solid #ff6b35', borderRadius: 10, fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(255,107,53,0.15)' }} onClick={() => addComboToCart(combo)}>ADD</button>
+                    ) : (
+                      <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Added</span>
+                    )}
+                  </div>
                 </div>
-              ))}
-            </div>
+              );
+            })}
+            
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Coupons Section */}
-        {coupons.length > 0 && !searchQuery && (
-          <div style={{ padding: '14px 16px', background: 'var(--bg-tertiary)', borderBottom: '1px solid var(--glass-border-dark)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>🎟️ Available Coupons</div>
-            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 4 }}>
-              {coupons.map(coupon => (
-                <div key={coupon._id} style={{ minWidth: 200, background: 'var(--bg-secondary)', borderRadius: 12, padding: 12, border: '1px dashed var(--accent)', flexShrink: 0, position: 'relative' }}>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--accent)', marginBottom: 4 }}>{coupon.code}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-                    {coupon.discountType === 'percentage' ? `${coupon.discountValue}% OFF` : `₹${coupon.discountValue} OFF`}
-                    {coupon.minOrderAmount > 0 ? ` on orders above ₹${coupon.minOrderAmount}` : ''}
-                  </div>
-                  <button 
-                    style={{ width: '100%', padding: '6px', border: 'none', borderRadius: 6, background: 'var(--accent)', color: '#fff', fontWeight: 600, fontSize: '0.7rem', cursor: 'pointer' }} 
-                    onClick={() => {
-                      navigator.clipboard.writeText(coupon.code);
-                      toast.success(`Coupon code ${coupon.code} copied!`);
-                    }}
-                  >
-                    COPY CODE
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+
+
+      {/* Items */}
+      <div style={{ padding: '0 0 120px' }}>
 
         {/* Recommendations Popup */}
         {showRecommendations && (
@@ -617,7 +661,7 @@ export default function CustomerMenu() {
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
               {showRecommendations.map(rec => (
                 <button key={rec._id} onClick={() => handleAddToCartClick(rec)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', border: '1px solid var(--glass-border-dark)', borderRadius: 8, background: 'var(--bg-tertiary)', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  {rec.isVeg ? '<CircleDot size={12} color="#10b981" />' : '<CircleDot size={12} color="#ef4444" />'} {rec.name} <span style={{ color: 'var(--accent)' }}>+₹{rec.price}</span>
+                  {rec.isVeg ? <CircleDot size={12} color="#10b981" /> : <CircleDot size={12} color="#ef4444" />} {rec.name} <span style={{ color: 'var(--accent)' }}>+₹{rec.price}</span>
                 </button>
               ))}
             </div>
@@ -696,7 +740,7 @@ export default function CustomerMenu() {
             </div>
             {cart.map(it => (
               <div key={it.menuItemId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #f0f0f0' }}>
-                <div style={{ flex: 1 }}><span style={{ fontWeight: 600, fontSize: '0.88rem', color: '#1a1a2e' }}>{it.isVeg ? '<CircleDot size={12} color="#10b981" />' : '<CircleDot size={12} color="#ef4444" />'} {it.name}</span><div style={{ fontSize: '0.78rem', color: '#888' }}>₹{it.price} each</div></div>
+                <div style={{ flex: 1 }}><span style={{ fontWeight: 600, fontSize: '0.88rem', color: '#1a1a2e', display: 'flex', alignItems: 'center', gap: '6px' }}>{it.isVeg ? <CircleDot size={12} color="#10b981" /> : <CircleDot size={12} color="#ef4444" />} {it.name}</span><div style={{ fontSize: '0.78rem', color: '#888' }}>₹{it.price} each</div></div>
                 <div style={{ display: 'flex', alignItems: 'center', border: '1.5px solid #ff6b35', borderRadius: 8, overflow: 'hidden' }}>
                   <button style={{ width: 28, height: 28, border: 'none', background: '#fff3e0', cursor: 'pointer', fontWeight: 700, color: '#ff6b35' }} onClick={() => updateQty(it.menuItemId, -1)}>−</button>
                   <span style={{ width: 22, textAlign: 'center', fontWeight: 700, color: '#ff6b35' }}>{it.quantity}</span>
@@ -709,10 +753,21 @@ export default function CustomerMenu() {
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>Subtotal</span><span>₹{cartTotal.toFixed(0)}</span></div>
               
               {!appliedPromo ? (
-                <div style={{ display: 'flex', gap: 8, marginTop: 12, marginBottom: 12 }}>
-                  <input type="text" placeholder="Promo Code" value={promoCodeInput} onChange={e => setPromoCodeInput(e.target.value.toUpperCase())} style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', fontSize: '0.85rem', textTransform: 'uppercase' }} />
-                  <button onClick={handleApplyPromo} style={{ padding: '0 16px', background: '#1a1a2e', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}>Apply</button>
-                </div>
+                <>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 12, marginBottom: 8 }}>
+                    <input type="text" placeholder="Promo Code" value={promoCodeInput} onChange={e => setPromoCodeInput(e.target.value.toUpperCase())} style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: '1px solid #ddd', fontSize: '0.85rem', textTransform: 'uppercase' }} />
+                    <button onClick={handleApplyPromo} style={{ padding: '0 16px', background: '#1a1a2e', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}>Apply</button>
+                  </div>
+                  {coupons.length > 0 && (
+                    <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 12, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
+                      {coupons.map(c => (
+                        <div key={`rec_${c._id}`} onClick={() => { setPromoCodeInput(c.code); }} style={{ border: '1px dashed #1976d2', background: '#e3f2fd', color: '#1565c0', padding: '4px 8px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                          {c.code}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 12, padding: '8px 12px', background: '#e8f5e9', border: '1px dashed #4caf50', borderRadius: 8 }}>
                   <div>
@@ -725,7 +780,8 @@ export default function CustomerMenu() {
               
               {appliedPromo && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#2e7d32' }}>Discount</span><span style={{ color: '#2e7d32' }}>-₹{appliedPromo.discount.toFixed(0)}</span></div>}
               
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>GST ({taxRate}%)</span><span>₹{(cartTotal * taxRate / 100).toFixed(0)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>CGST ({taxRate / 2}%)</span><span>₹{(cartTotal * taxRate / 200).toFixed(2)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>SGST ({taxRate / 2}%)</span><span>₹{(cartTotal * taxRate / 200).toFixed(2)}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.1rem', borderTop: '1px solid #ddd', paddingTop: 8, marginTop: 4 }}><span>Total</span><span style={{ color: '#ff6b35' }}>₹{Math.max(0, (cartTotal * (1 + taxRate / 100)) - (appliedPromo ? appliedPromo.discount : 0)).toFixed(0)}</span></div>
             </div>
             <button style={{ ...S.btn, marginTop: 16, opacity: placing ? 0.7 : 1 }} onClick={handlePlaceOrder} disabled={placing}>

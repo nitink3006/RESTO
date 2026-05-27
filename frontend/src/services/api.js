@@ -51,7 +51,7 @@ export const api = {
   createTable: (rid, data) => fetch(`${API}/tables/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
   updateTable: (id, data) => fetch(`${API}/tables/${id}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
   updateTableStatus: (id, data) => fetch(`${API}/tables/${id}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
-  occupyTable: (id) => fetch(`${API}/tables/${id}/occupy`, { method: 'PATCH' }).then(r => r.json()),
+  occupyTable: (id, data) => fetch(`${API}/tables/${id}/occupy`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).then(r => r.json()),
   deleteTable: (id) => fetch(`${API}/tables/${id}`, { method: 'DELETE', headers: getHeaders() }).then(r => r.json()),
 
   // Orders
@@ -90,7 +90,7 @@ export const api = {
   getAnalytics: (rid) => fetch(`${API}/orders/${rid}/analytics`, { headers: getHeaders() }).then(r => r.json()),
 
   // Image upload
-  uploadImage: (formData) => fetch(`${API}/upload/image`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: formData }).then(r => r.json()),
+  uploadImage: (formData) => fetch(`${API}/upload`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: formData }).then(r => r.json()),
   
   // Coupons
   getCoupons: (rid) => fetch(`${API}/coupons/${rid}`, { headers: getHeaders() }).then(r => r.json()),

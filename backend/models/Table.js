@@ -11,6 +11,8 @@ const tableSchema = new mongoose.Schema({
   shape: { type: String, enum: ['square', 'round', 'rectangle'], default: 'square' },
   position: { x: { type: Number, default: 0 }, y: { type: Number, default: 0 } },
   assignedWaiter: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  customerName: { type: String },
+  customerPhone: { type: String },
   isActive: { type: Boolean, default: true }
 }, { timestamps: true });
 

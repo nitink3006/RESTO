@@ -38,9 +38,9 @@ exports.getTables = async (req, res) => {
           table.currentOrderId = activeOrder._id;
           await table.save();
         }
-      } else if (table.status === 'occupied') {
-        // No active order but marked occupied? Reset to available or maintenance
-        table.status = 'available';
+      } else if (table.status === 'occupied' && table.currentOrderId) {
+        // Only clear the order if it was occupied and had an order, but don't reset to available
+        // because the customer might just be browsing the menu.
         table.currentOrderId = null;
         await table.save();
       }
@@ -67,9 +67,19 @@ exports.updateTable = async (req, res) => {
 // @desc    Update table status
 exports.updateTableStatus = async (req, res) => {
   try {
+    const updateData = { status: req.body.status };
+    if (req.body.orderId !== undefined) updateData.currentOrderId = req.body.orderId;
+    if (req.body.customerName !== undefined) updateData.customerName = req.body.customerName;
+    if (req.body.customerPhone !== undefined) updateData.customerPhone = req.body.customerPhone;
+    
+    if (req.body.status === 'available') {
+      updateData.currentOrderId = null;
+      updateData.customerName = null;
+      updateData.customerPhone = null;
+    }
     const table = await Table.findByIdAndUpdate(
       req.params.id,
-      { status: req.body.status, currentOrderId: req.body.orderId || null },
+      updateData,
       { new: true }
     );
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
@@ -99,7 +109,11 @@ exports.occupyTable = async (req, res) => {
   try {
     const table = await Table.findByIdAndUpdate(
       req.params.id,
-      { status: 'occupied' },
+      { 
+        status: 'occupied',
+        customerName: req.body.name || null,
+        customerPhone: req.body.phone || null
+      },
       { new: true }
     );
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });

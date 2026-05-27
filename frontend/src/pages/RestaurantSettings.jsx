@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
+import { QRCodeSVG } from 'qrcode.react';
 import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh, HiOutlineOfficeBuilding, HiOutlineLocationMarker, HiOutlinePlus } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 
@@ -40,6 +41,7 @@ export default function RestaurantSettings() {
       setForm({
         name: activeBranch.name || '',
         slug: activeBranch.slug || '',
+        logo: activeBranch.logo || '',
         description: activeBranch.description || '',
         gstNumber: activeBranch.gstNumber || '',
         fssaiNumber: activeBranch.fssaiNumber || '',
@@ -65,7 +67,7 @@ export default function RestaurantSettings() {
   const handleSave = async () => {
     setLoading(true);
     const data = {
-      name: form.name, slug: form.slug, description: form.description,
+      name: form.name, slug: form.slug, logo: form.logo, description: form.description,
       gstNumber: form.gstNumber, fssaiNumber: form.fssaiNumber,
       contact: { phone: form['contact.phone'], email: form['contact.email'] },
       address: { street: form['address.street'], city: form['address.city'], state: form['address.state'], pincode: form['address.pincode'] },
@@ -86,6 +88,27 @@ export default function RestaurantSettings() {
       toast.success('Settings saved!'); 
     }
     else toast.error(res.message);
+  };
+
+  const handleLogoUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const formData = new FormData();
+    formData.append('image', file);
+    
+    const loadingToast = toast.loading('Uploading logo...');
+    try {
+      const res = await api.uploadImage(formData);
+      if (res.success) {
+        setForm({ ...form, logo: res.url });
+        toast.success('Logo uploaded successfully!', { id: loadingToast });
+      } else {
+        toast.error(res.message || 'Upload failed', { id: loadingToast });
+      }
+    } catch (err) {
+      toast.error('Upload failed: ' + err.message, { id: loadingToast });
+    }
   };
 
   const handleRegenQR = async () => {
@@ -135,6 +158,27 @@ export default function RestaurantSettings() {
             <div className="input-group"><label>Restaurant Name</label><input className="input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
             <div className="input-group"><label>Custom URL Slug (e.g. my-restaurant)</label><input className="input" value={form.slug} onChange={e => setForm({...form, slug: e.target.value})} placeholder="my-restaurant-name" /></div>
             <div className="input-group"><label>Phone</label><input className="input" value={form['contact.phone']} onChange={e => setForm({...form, 'contact.phone': e.target.value})} /></div>
+            
+            <div className="input-group" style={{ gridColumn: 'span 2' }}>
+              <label>Restaurant Logo (Displayed in QR Code center)</label>
+              <div style={{ display: 'flex', gap: 16, alignItems: 'center', background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12 }}>
+                {form.logo ? (
+                  <img src={form.logo.startsWith('http') ? form.logo : `${import.meta.env.VITE_BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--glass-border)' }} />
+                ) : (
+                  <div style={{ width: 60, height: 60, borderRadius: 8, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--text-muted)' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No Logo</span>
+                  </div>
+                )}
+                <div style={{ flex: 1 }}>
+                  <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} id="logo-upload" />
+                  <label htmlFor="logo-upload" className="btn btn-secondary btn-sm" style={{ display: 'inline-block', cursor: 'pointer', marginBottom: 8 }}>
+                    📸 Upload Logo Image
+                  </label>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>* Recommended dimensions: <b>200x200px (Square)</b>. Transparent PNG works best.</p>
+                </div>
+              </div>
+            </div>
+
             <div className="input-group" style={{ gridColumn: 'span 2' }}><label>Description</label><textarea className="input textarea" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
             <div className="input-group"><label>Street Address</label><input className="input" value={form['address.street']} onChange={e => setForm({...form, 'address.street': e.target.value})} /></div>
             <div className="input-group"><label>City</label><input className="input" value={form['address.city']} onChange={e => setForm({...form, 'address.city': e.target.value})} /></div>
@@ -151,20 +195,45 @@ export default function RestaurantSettings() {
           <h3 style={{ marginBottom: 24, fontWeight: 700 }}>📱 QR Code & Digital Menu</h3>
           <div style={{ display: 'flex', gap: 40, flexWrap: 'wrap' }}>
             <div style={{ textAlign: 'center' }}>
-              {qrUrl ? (
-                <div style={{ padding: 20, background: '#fff', borderRadius: 16, display: 'inline-block', marginBottom: 16 }}>
-                  <img src={qrUrl.startsWith('data:image') ? qrUrl : `${import.meta.env.VITE_BACKEND_URL}${qrUrl}`} alt="QR Code" style={{ width: 200, height: 200 }} />
-                </div>
-              ) : (
-                <div style={{ width: 240, height: 240, background: 'var(--bg-tertiary)', borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-                  <HiOutlineQrcode size={60} style={{ color: 'var(--text-muted)' }} />
-                </div>
-              )}
+              <div style={{ padding: 20, background: '#fff', borderRadius: 16, display: 'inline-block', marginBottom: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.1)' }}>
+                <QRCodeSVG
+                  id="restaurant-qr-code"
+                  value={menuUrl}
+                  size={220}
+                  bgColor={"#ffffff"}
+                  fgColor={"#1a1a2e"}
+                  level={"H"}
+                  includeMargin={true}
+                  imageSettings={{
+                    src: activeBranch?.logo 
+                      ? (activeBranch.logo.startsWith('http') ? activeBranch.logo : `${import.meta.env.VITE_BACKEND_URL}${activeBranch.logo}`)
+                      : "https://cdn-icons-png.flaticon.com/512/1046/1046784.png",
+                    height: 50,
+                    width: 50,
+                    excavate: true,
+                  }}
+                />
+              </div>
               <div className="flex gap-1" style={{ justifyContent: 'center' }}>
-                <button className="btn btn-secondary btn-sm" onClick={handleRegenQR}><HiOutlineRefresh /> Regenerate</button>
-                {qrUrl && (
-                  <a href={qrUrl.startsWith('data:image') ? qrUrl : `${import.meta.env.VITE_BACKEND_URL}${qrUrl}`} download="qr-code.png" className="btn btn-primary btn-sm"><HiOutlineDownload /> Download</a>
-                )}
+                <button className="btn btn-primary btn-sm" onClick={() => {
+                  const svg = document.getElementById('restaurant-qr-code');
+                  if (!svg) return;
+                  const svgData = new XMLSerializer().serializeToString(svg);
+                  const canvas = document.createElement("canvas");
+                  const ctx = canvas.getContext("2d");
+                  const img = new Image();
+                  img.onload = () => {
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+                    const pngFile = canvas.toDataURL("image/png");
+                    const downloadLink = document.createElement("a");
+                    downloadLink.download = `QR_${activeBranch?.slug || 'menu'}.png`;
+                    downloadLink.href = pngFile;
+                    downloadLink.click();
+                  };
+                  img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
+                }}><HiOutlineDownload /> Download HD QR</button>
               </div>
             </div>
             <div style={{ flex: 1, minWidth: 250 }}>
@@ -193,7 +262,13 @@ export default function RestaurantSettings() {
         <div className="glass-card" style={{ padding: 32 }}>
           <h3 style={{ marginBottom: 24, fontWeight: 700 }}>💰 Billing & Tax Settings</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, maxWidth: 500 }}>
-            <div className="input-group"><label>Tax Rate (%)</label><input className="input" type="number" value={form['settings.taxRate']} onChange={e => setForm({...form, 'settings.taxRate': e.target.value})} /></div>
+            <div className="input-group" style={{ gridColumn: 'span 2' }}>
+              <label>Total GST % (CGST + SGST)</label>
+              <input className="input" type="number" value={form['settings.taxRate']} onChange={e => setForm({...form, 'settings.taxRate': e.target.value})} />
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 8 }}>
+                * The system will automatically split this total tax equally into <b>CGST @ {(Number(form['settings.taxRate']) || 0) / 2}%</b> and <b>SGST @ {(Number(form['settings.taxRate']) || 0) / 2}%</b> on the printed invoices.
+              </p>
+            </div>
             <div className="input-group"><label>Service Charge (%)</label><input className="input" type="number" value={form['settings.serviceCharge']} onChange={e => setForm({...form, 'settings.serviceCharge': e.target.value})} /></div>
           </div>
         </div>

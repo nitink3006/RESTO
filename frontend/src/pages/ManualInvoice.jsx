@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { generateBillHTML } from '../utils/printUtils';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
@@ -100,8 +101,14 @@ export default function ManualInvoice() {
     setLoading(false);
     if (res.success) {
       toast.success('Invoice Generated!');
-      const billWindow = window.open('', '_blank', 'width=500,height=700');
-      billWindow.document.write(generateBillHTML(res.data, restaurant));
+      try {
+        const html = generateBillHTML(res.data, restaurant);
+        const billWindow = window.open('', '_blank', 'width=500,height=700');
+        if (billWindow) {
+          billWindow.document.write(html);
+          billWindow.document.close();
+        } else { alert('Popup blocked!'); }
+      } catch (err) { alert('Print Error: ' + err.message); }
       setItems([]);
       setCustomer({ name: '', phone: '' });
     } else {
@@ -261,77 +268,5 @@ export default function ManualInvoice() {
       )}
     </div>
   );
-}
-
-function generateBillHTML(order, restaurant) {
-  const items = order.items?.map(i => `
-    <tr style="border-bottom:1px solid #eee">
-      <td style="padding:10px 0;font-weight:500">${i.isVeg ? '🟢' : '🔴'} ${i.name}</td>
-      <td style="text-align:center;padding:10px 0">${i.quantity}</td>
-      <td style="text-align:right;padding:10px 0">₹${(i.price * i.quantity).toFixed(0)}</td>
-    </tr>
-  `).join('');
-
-  return `<!DOCTYPE html><html><head><title>Invoice - ${order.orderNumber}</title>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap');
-      body{font-family:'Inter',sans-serif;max-width:500px;margin:20px auto;padding:40px;color:#1a1a2e;background:#fff;border:1px solid #eee;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.05)}
-      h1{font-size:24px;font-weight:800;margin:0;color:#ff6b35}
-      .header{display:flex;justify-content:space-between;border-bottom:2px solid #ff6b35;padding-bottom:20px;margin-bottom:30px}
-      .section{display:flex;justify-content:space-between;margin-bottom:30px;font-size:13px}
-      .section div{flex:1}
-      table{width:100%;border-collapse:collapse;margin:20px 0}
-      th{text-align:left;font-size:11px;color:#888;text-transform:uppercase;border-bottom:2px solid #eee;padding-bottom:10px}
-      .total-row{display:flex;justify-content:space-between;margin-bottom:8px;font-size:14px}
-      .grand-total{display:flex;justify-content:space-between;margin-top:15px;padding-top:15px;border-top:2px solid #ff6b35;font-size:20px;font-weight:800}
-      .footer{margin-top:50px;text-align:center;font-size:11px;color:#888;border-top:1px dashed #eee;padding-top:20px}
-      @media print{body{box-shadow:none;border:none;max-width:100%;margin:0;padding:20px} button{display:none}}
-    </style></head>
-    <body>
-    <div class="header">
-      <div><h1>TAX INVOICE</h1><p style="margin:5px 0;font-size:12px;color:#888">Generated via RestoOS</p></div>
-      <div style="text-align:right">
-        <h2 style="margin:0;font-size:16px">${restaurant?.name || 'Restaurant'}</h2>
-        <p style="margin:2px 0;font-size:12px;color:#666">${restaurant?.address?.city || ''}</p>
-      </div>
-    </div>
-    
-    <div class="section">
-      <div>
-        <p style="color:#888;margin-bottom:5px">FROM</p>
-        <p style="font-weight:700;margin:0">${restaurant?.name}</p>
-        <p style="margin:2px 0">${restaurant?.address?.street}</p>
-        <p style="margin:2px 0">Phone: ${restaurant?.contact?.phone}</p>
-        ${restaurant?.gstNumber ? `<p style="margin:2px 0;color:#ff6b35;font-weight:700">GSTIN: ${restaurant.gstNumber}</p>` : ''}
-      </div>
-      <div style="text-align:right">
-        <p style="color:#888;margin-bottom:5px">TO</p>
-        <p style="font-weight:700;margin:0">${order.customerInfo?.name || order.customerId?.name || 'Walk-in'}</p>
-        <p style="margin:2px 0">${order.customerInfo?.phone || order.customerId?.phone || ''}</p>
-        <p style="margin:10px 0 0;font-weight:700;color:#888">INVOICE: ${order.orderNumber}</p>
-        <p style="margin:2px 0;font-size:12px">${new Date(order.createdAt).toLocaleString('en-IN')}</p>
-      </div>
-    </div>
-
-    <table>
-      <thead><tr><th>Item Description</th><th style="text-align:center">Qty</th><th style="text-align:right">Amount</th></tr></thead>
-      <tbody>${items}</tbody>
-    </table>
-
-    <div style="margin-top:20px;display:flex;justify-content:flex-end">
-      <div style="width:200px">
-        <div class="total-row"><span>Subtotal</span><span>₹${order.subtotal?.toFixed(2)}</span></div>
-        <div class="total-row"><span>Tax (${restaurant?.settings?.taxRate || 5}%)</span><span>₹${order.taxAmount?.toFixed(2)}</span></div>
-        ${order.serviceCharge > 0 ? `<div class="total-row"><span>Service Charge</span><span>₹${order.serviceCharge?.toFixed(2)}</span></div>` : ''}
-        <div class="grand-total"><span>TOTAL</span><span style="color:#ff6b35">₹${order.total?.toFixed(2)}</span></div>
-      </div>
-    </div>
-
-    <div class="footer">
-      <p style="font-weight:700;color:#1a1a2e">Thank you for dining with us! 🙏</p>
-      <p>Visit us again at ${restaurant?.contact?.website || ''}</p>
-      <div style="margin-top:20px"><button onclick="window.print()" style="padding:12px 35px;font-size:14px;cursor:pointer;border:none;background:#ff6b35;color:#fff;border-radius:10px;font-weight:700;box-shadow:0 4px 15px rgba(255,107,53,0.3)">🖨️ Print Invoice</button></div>
-    </div>
-    </body></html>`;
 }
 

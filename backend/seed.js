@@ -68,17 +68,19 @@ const seedData = async () => {
     await owner.save();
     console.log('🏪 Restaurant created: The Spice Kitchen');
 
-    // ========== CREATE STAFF ==========
-    const staff = await User.create({
-      name: 'Rahul Chef',
-      email: 'staff@demo.com',
-      phone: '9876543211',
+
+
+    // ========== CREATE KITCHEN STAFF ==========
+    const kitchenStaff = await User.create({
+      name: 'Deepa Kitchen',
+      email: 'kitchen@demo.com',
+      phone: '9876543216',
       password: '123456',
-      role: 'staff',
+      role: 'kitchen',
       restaurantId: restaurant._id,
-      permissions: { canManageMenu: true, canManageOrders: true, canManageStaff: false, canViewAnalytics: true, canManageInventory: true }
+      permissions: { canManageMenu: false, canManageOrders: true, canManageStaff: false, canViewAnalytics: false, canManageInventory: false }
     });
-    console.log('👨‍🍳 Staff created: staff@demo.com / 123456');
+    console.log('👨‍🍳 Kitchen Staff created: kitchen@demo.com / 123456');
 
     // ========== CREATE WAITER ==========
     const waiter = await User.create({
@@ -197,7 +199,7 @@ const seedData = async () => {
     console.log('\n  📌 Demo Login Credentials:');
     console.log('  ─────────────────────────────────────');
     console.log('  👑 Owner:   owner@demo.com  / 123456');
-    console.log('  👨‍🍳 Staff:   staff@demo.com  / 123456');
+
     console.log('  🧑‍🍳 Waiter:  waiter@demo.com / 123456');
     console.log('  🧑‍🍳 Waiter2: waiter2@demo.com/ 123456');
     console.log('  ─────────────────────────────────────');

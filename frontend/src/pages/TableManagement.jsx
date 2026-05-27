@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
+import { generateBillHTML } from '../utils/printUtils';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
@@ -47,6 +48,17 @@ export default function TableManagement() {
 
   const [waiters, setWaiters] = useState([]);
 
+  // Sync selectedTable when tables update (e.g. from handleAssignWaiter or sockets)
+  useEffect(() => {
+    if (selectedTable) {
+      const updatedTable = tables.find(t => t._id === selectedTable._id);
+      // Update selectedTable reference so UI components like Waiter Dropdown reflect new state
+      if (updatedTable && JSON.stringify(updatedTable) !== JSON.stringify(selectedTable)) {
+        setSelectedTable(updatedTable);
+      }
+    }
+  }, [tables]);
+
   const loadData = async () => {
     const [tRes, oRes, mRes, sRes] = await Promise.all([
       api.getTables(activeBranch._id),
@@ -86,12 +98,11 @@ export default function TableManagement() {
     if (res.success) { toast.success('Marked as served'); loadData(); }
   };
 
-  const handleStatusChange = async (tableId, tableNumber, status) => {
-    const res = await api.updateTableStatus(tableId, { status });
+  const handleStatusChange = async (tableId, tableNumber, status, extraData = {}) => {
+    const res = await api.updateTableStatus(tableId, { status, ...extraData });
     if (res.success) {
       toast.success(`Table ${tableNumber} → ${status}`);
       loadData();
-      if (selectedTable?._id === tableId) setSelectedTable(null);
     } else {
       toast.error(res.message || 'Failed to update status');
     }
@@ -149,12 +160,6 @@ export default function TableManagement() {
                 <span style={{ padding: '4px 12px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: sc.badgeBg, color: sc.text }}>
                   {table.status}
                 </span>
-
-                {table.assignedWaiter && !order && (
-                  <div style={{ marginTop: 12, fontSize: '0.75rem', color: 'var(--accent)', fontWeight: 600 }}>
-                    💁‍♂️ Waiter: {table.assignedWaiter.name?.split(' ')[0] || table.assignedWaiter}
-                  </div>
-                )}
                 
                 {/* Maintenance Action */}
                 {table.status === 'maintenance' && (
@@ -165,31 +170,43 @@ export default function TableManagement() {
                 )}
 
                 {/* Show order info if occupied */}
-                {order && (
-                  <div style={{ marginTop: 12, padding: '8px 10px', background: 'rgba(0,0,0,0.2)', borderRadius: 10, textAlign: 'left' }}>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      👤 {order.customerInfo?.name || order.customerId?.name || 'Walk-in'}
+                {(order || table.customerName) && (
+                  <div style={{ marginTop: 12, padding: '10px 12px', background: 'var(--bg-primary)', border: '1px solid var(--glass-border-dark)', borderRadius: 12, textAlign: 'left', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ background: 'var(--accent-glow)', color: 'var(--accent)', padding: '2px 6px', borderRadius: 6, fontSize: '0.6rem', fontWeight: 800 }}>GUEST</span> {order?.customerInfo?.name || order?.customerId?.name || table.customerName || 'Walk-in'}
                     </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: 2 }}>
-                      🍽️ {order.items?.length} items
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent)' }}>
-                        ₹{order.total?.toFixed(0)}
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        {order.assignedTo && (
-                          <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', padding: '2px 6px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                            👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
+                    {order ? (
+                      <>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                          🍽️ {order.items?.length} item{order.items?.length !== 1 ? 's' : ''}
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--glass-border-dark)', paddingTop: 8 }}>
+                          <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                            ₹{order.total?.toFixed(0)}
                           </div>
-                        )}
-                        {(order.createdBy || table.assignedWaiter) && (
-                          <div style={{ fontSize: '0.65rem', color: '#ff6b35', fontWeight: 600, background: 'rgba(255, 107, 53, 0.1)', padding: '2px 6px', borderRadius: 10, whiteSpace: 'nowrap' }}>
-                            💁‍♂️ {(order.createdBy?.name || table.assignedWaiter?.name || order.createdBy || table.assignedWaiter)?.split(' ')[0]}
-                          </div>
-                        )}
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--warning)', fontWeight: 600, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ width: 6, height: 6, background: 'var(--warning)', borderRadius: '50%', display: 'inline-block', boxShadow: '0 0 8px var(--warning)' }} /> Browsing menu...
                       </div>
-                    </div>
+                    )}
+                  </div>
+                )}
+                
+                {/* Always show assigned staff at the bottom of the card */}
+                {(order?.assignedTo || order?.createdBy || table.assignedWaiter) && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 }}>
+                    {order?.assignedTo && (
+                      <div style={{ fontSize: '0.65rem', color: 'var(--info)', fontWeight: 700, background: 'var(--info-bg)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
+                      </div>
+                    )}
+                    {(order?.createdBy || table.assignedWaiter) && (
+                      <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 700, background: 'var(--accent-glow)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
+                        💁‍♂️ {(order?.createdBy?.name || table.assignedWaiter?.name || order?.createdBy || table.assignedWaiter)?.split(' ')[0]}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -215,13 +232,13 @@ export default function TableManagement() {
         <TableDetailModal
           table={selectedTable}
           order={getTableOrder(selectedTable)}
-          restaurant={restaurant}
+          restaurant={activeBranch}
           waiters={waiters}
           onAssignWaiter={handleAssignWaiter}
           onClose={() => setSelectedTable(null)}
           onPayment={handlePayment}
           onMarkServed={handleMarkServed}
-          onStatusChange={(status) => handleStatusChange(selectedTable._id, selectedTable.tableNumber, status)}
+          onStatusChange={(status, extra) => handleStatusChange(selectedTable._id, selectedTable.tableNumber, status, extra)}
         />
       )}
     </div>
@@ -258,20 +275,28 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
 
         {/* Status Controls */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
-          {['available', 'occupied', 'reserved', 'maintenance'].map(s => (
-            <button key={s} className={`btn btn-sm ${table.status === s ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ 
-                textTransform: 'capitalize', 
-                flex: 1,
-                background: table.status === s ? statusColors[s].dot : 'transparent',
-                color: table.status === s ? '#000' : 'var(--text-secondary)',
-                border: `1px solid ${statusColors[s].dot}40`,
-                fontSize: '0.75rem'
-              }}
-              onClick={() => handleStatusClick(s)}>
-              {s}
-            </button>
-          ))}
+          {['available', 'occupied', 'reserved', 'maintenance'].filter(s => {
+            // Remove 'reserved' option if the table is already occupied
+            if (s === 'reserved' && (table.status === 'occupied' || order)) return false;
+            return true;
+          }).map(s => {
+            const activeStatus = showAssignForm ? assignForStatus : table.status;
+            const isActive = activeStatus === s;
+            return (
+              <button key={s} className={`btn btn-sm ${isActive ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ 
+                  textTransform: 'capitalize', 
+                  flex: 1,
+                  background: isActive ? statusColors[s].dot : 'transparent',
+                  color: isActive ? '#000' : 'var(--text-secondary)',
+                  border: `1px solid ${statusColors[s].dot}40`,
+                  fontSize: '0.75rem'
+                }}
+                onClick={() => handleStatusClick(s)}>
+                {s}
+              </button>
+            );
+          })}
         </div>
 
         {/* Assigned Waiter */}
@@ -281,7 +306,7 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
             <select 
               className="select" 
               style={{ padding: '6px 12px', borderRadius: 8, background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)', fontSize: '0.8rem', minWidth: 180 }}
-              value={table.assignedWaiter?._id || table.assignedWaiter || ''}
+              value={table.assignedWaiter?._id || table.assignedWaiter || order?.createdBy?._id || order?.createdBy || ''}
               onChange={(e) => onAssignWaiter(table._id, e.target.value)}
             >
               <option value="">No Waiter</option>
@@ -302,9 +327,10 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
               restaurantId={restaurant?._id} 
               tableId={table._id}
               skipOrder={assignForStatus === 'reserved'}
-              onSuccess={() => {
+              onSuccess={(customerInfo) => {
                 toast.success(assignForStatus === 'reserved' ? 'Table reserved!' : 'Customer assigned & table occupied!');
-                onStatusChange(assignForStatus);
+                onStatusChange(assignForStatus, { customerName: customerInfo.name, customerPhone: customerInfo.phone });
+                setShowAssignForm(false);
               }} 
             />
           </div>
@@ -365,7 +391,16 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
                   <button className="btn btn-sm" style={{ background: '#00b0ff', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'card')}>💳 Card</button>
                 </>
               )}
-              <button className="btn btn-ghost btn-sm" style={{ width: '100%' }} onClick={() => { const billWindow = window.open('', '_blank', 'width=400,height=600'); billWindow.document.write(generateBillHTML(order, restaurant)); }}>🖨️ Print Bill</button>
+              <button className="btn btn-ghost btn-sm" style={{ width: '100%' }} onClick={() => { 
+                try {
+                  const html = generateBillHTML(order, restaurant);
+                  const billWindow = window.open('', '_blank', 'width=400,height=600'); 
+                  if (billWindow) {
+                    billWindow.document.write(html); 
+                    billWindow.document.close(); 
+                  } else { alert('Popup blocked!'); }
+                } catch(e) { alert('Print Error: ' + e.message); }
+              }}>🖨️ Print Bill</button>
             </div>
           </div>
         ) : !showAssignForm && (
@@ -376,6 +411,15 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
                 <h4 style={{ color: '#ff1744', marginBottom: 8 }}>Table needs cleaning</h4>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 16 }}>Please clean the table before assigning new guests.</p>
                 <button className="btn btn-primary" style={{ width: '100%', background: '#00e676', border: 'none', color: '#000' }} onClick={() => onStatusChange('available')}>✨ Mark as Cleaned & Available</button>
+              </div>
+            ) : table.customerName ? (
+              <div style={{ textAlign: 'center', padding: 20 }}>
+                <div style={{ fontSize: '3rem', marginBottom: 12 }}>👤</div>
+                <h4 style={{ marginBottom: 4, fontWeight: 800, color: 'var(--text-primary)' }}>{table.customerName}</h4>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 16 }}>{table.customerPhone}</p>
+                <div style={{ display: 'inline-block', padding: '6px 14px', background: 'var(--warning-bg)', color: 'var(--warning)', borderRadius: 20, fontSize: '0.85rem', fontWeight: 700, border: '1px solid rgba(245, 124, 0, 0.2)' }}>
+                  👀 Customer is browsing the menu...
+                </div>
               </div>
             ) : (
               <div style={{ textAlign: 'center' }}>
@@ -456,78 +500,6 @@ function AssignCustomerForm({ restaurantId, tableId, onSuccess, skipOrder }) {
       </button>
     </form>
   );
-}
-
-function generateBillHTML(order, restaurant) {
-  const items = order.items?.map(i => `
-    <tr style="border-bottom:1px solid #eee">
-      <td style="padding:10px 0;font-weight:500">${i.isVeg ? '🟢' : '🔴'} ${i.name}</td>
-      <td style="text-align:center;padding:10px 0">${i.quantity}</td>
-      <td style="text-align:right;padding:10px 0">₹${(i.price * i.quantity).toFixed(0)}</td>
-    </tr>
-  `).join('');
-
-  return `<!DOCTYPE html><html><head><title>Invoice - ${order.orderNumber}</title>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap');
-      body{font-family:'Inter',sans-serif;max-width:500px;margin:20px auto;padding:40px;color:#1a1a2e;background:#fff;border:1px solid #eee;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.05)}
-      h1{font-size:24px;font-weight:800;margin:0;color:#ff6b35}
-      .header{display:flex;justify-content:space-between;border-bottom:2px solid #ff6b35;padding-bottom:20px;margin-bottom:30px}
-      .section{display:flex;justify-content:space-between;margin-bottom:30px;font-size:13px}
-      .section div{flex:1}
-      table{width:100%;border-collapse:collapse;margin:20px 0}
-      th{text-align:left;font-size:11px;color:#888;text-transform:uppercase;border-bottom:2px solid #eee;padding-bottom:10px}
-      .total-row{display:flex;justify-content:space-between;margin-bottom:8px;font-size:14px}
-      .grand-total{display:flex;justify-content:space-between;margin-top:15px;padding-top:15px;border-top:2px solid #ff6b35;font-size:20px;font-weight:800}
-      .footer{margin-top:50px;text-align:center;font-size:11px;color:#888;border-top:1px dashed #eee;padding-top:20px}
-      @media print{body{box-shadow:none;border:none;max-width:100%;margin:0;padding:20px} button{display:none}}
-    </style></head>
-    <body>
-    <div class="header">
-      <div><h1>TAX INVOICE</h1><p style="margin:5px 0;font-size:12px;color:#888">Generated via RestoOS</p></div>
-      <div style="text-align:right">
-        <h2 style="margin:0;font-size:16px">${restaurant?.name || 'Restaurant'}</h2>
-        <p style="margin:2px 0;font-size:12px;color:#666">${restaurant?.address?.city || ''}</p>
-      </div>
-    </div>
-    
-    <div class="section">
-      <div>
-        <p style="color:#888;margin-bottom:5px">FROM</p>
-        <p style="font-weight:700;margin:0">${restaurant?.name}</p>
-        <p style="margin:2px 0">${restaurant?.address?.street}</p>
-        <p style="margin:2px 0">Phone: ${restaurant?.contact?.phone}</p>
-        ${restaurant?.gstNumber ? `<p style="margin:2px 0;color:#ff6b35;font-weight:700">GSTIN: ${restaurant.gstNumber}</p>` : ''}
-      </div>
-      <div style="text-align:right">
-        <p style="color:#888;margin-bottom:5px">TO</p>
-        <p style="font-weight:700;margin:0">${order.customerId?.name || 'Walk-in'}</p>
-        <p style="margin:2px 0">${order.customerId?.phone || ''}</p>
-        <p style="margin:10px 0 0;font-weight:700;color:#888">INVOICE: ${order.orderNumber}</p>
-        <p style="margin:2px 0;font-size:12px">${new Date(order.createdAt).toLocaleString('en-IN')}</p>
-      </div>
-    </div>
-
-    <table>
-      <thead><tr><th>Item Description</th><th style="text-align:center">Qty</th><th style="text-align:right">Amount</th></tr></thead>
-      <tbody>${items}</tbody>
-    </table>
-
-    <div style="margin-top:20px;display:flex;justify-content:flex-end">
-      <div style="width:200px">
-        <div class="total-row"><span>Subtotal</span><span>₹${order.subtotal?.toFixed(2)}</span></div>
-        <div class="total-row"><span>Tax (${restaurant?.settings?.taxRate || 5}%)</span><span>₹${order.taxAmount?.toFixed(2)}</span></div>
-        ${order.serviceCharge > 0 ? `<div class="total-row"><span>Service Charge</span><span>₹${order.serviceCharge?.toFixed(2)}</span></div>` : ''}
-        <div class="grand-total"><span>TOTAL</span><span style="color:#ff6b35">₹${order.total?.toFixed(2)}</span></div>
-      </div>
-    </div>
-
-    <div class="footer">
-      <p style="font-weight:700;color:#1a1a2e">Thank you for dining with us! 🙏</p>
-      <p>Visit us again at ${restaurant?.contact?.website || ''}</p>
-      <div style="margin-top:20px"><button onclick="window.print()" style="padding:12px 35px;font-size:14px;cursor:pointer;border:none;background:#ff6b35;color:#fff;border-radius:10px;font-weight:700;box-shadow:0 4px 15px rgba(255,107,53,0.3)">🖨️ Print Invoice</button></div>
-    </div>
-    </body></html>`;
 }
 
 function TableModal({ onSave, onClose }) {

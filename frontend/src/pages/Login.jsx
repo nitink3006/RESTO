@@ -70,9 +70,9 @@ export default function Login() {
             <button 
               className="btn btn-ghost" 
               style={{ padding: '8px', fontSize: '0.8rem', border: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              onClick={(e) => { setEmail('staff@demo.com'); setPassword('123456'); handleSubmit(e, 'staff@demo.com', '123456'); }}
+              onClick={(e) => { setEmail('kitchen@demo.com'); setPassword('123456'); handleSubmit(e, 'kitchen@demo.com', '123456'); }}
             >
-              <span>👨‍🍳 Staff/Kitchen</span> <span style={{ color: 'var(--text-muted)' }}>staff@demo.com</span>
+              <span>👨‍🍳 Kitchen Staff</span> <span style={{ color: 'var(--text-muted)' }}>kitchen@demo.com</span>
             </button>
             <button 
               className="btn btn-ghost" 

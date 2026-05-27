@@ -72,9 +72,9 @@ const seedDemoData = async () => {
   owner.accessibleBranches = [restaurant._id, branch._id];
   await owner.save();
 
-  // Staff
-  await User.create({ name: 'Rahul Chef', email: 'staff@demo.com', phone: '9876543211', password: '123456', role: 'staff', restaurantId: restaurant._id,
-    permissions: { canManageMenu: true, canManageOrders: true, canManageStaff: false, canViewAnalytics: true, canManageInventory: true } });
+  // Kitchen Staff
+  await User.create({ name: 'Deepa Kitchen', email: 'kitchen@demo.com', phone: '9876543216', password: '123456', role: 'kitchen', restaurantId: restaurant._id,
+    permissions: { canManageMenu: false, canManageOrders: true, canManageStaff: false, canViewAnalytics: false, canManageInventory: false } });
 
   // Waiters
   await User.create({ name: 'Amit Waiter', email: 'waiter@demo.com', phone: '9876543212', password: '123456', role: 'waiter', restaurantId: restaurant._id,

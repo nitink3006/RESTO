@@ -46,8 +46,8 @@ exports.updateStaff = async (req, res) => {
 
 exports.deleteStaff = async (req, res) => {
   try {
-    await User.findByIdAndUpdate(req.params.id, { isActive: false });
-    res.json({ success: true, message: 'Staff deactivated' });
+    await User.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Staff deleted permanently' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

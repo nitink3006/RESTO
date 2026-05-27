@@ -182,7 +182,9 @@ exports.createOrder = async (req, res) => {
       
       const updatedTable = await Table.findByIdAndUpdate(tableId, { 
         status: finalTableStatus, 
-        currentOrderId: (finalTableStatus === 'occupied') ? order._id : null 
+        currentOrderId: (finalTableStatus === 'occupied') ? order._id : null,
+        customerName: (finalTableStatus === 'occupied') ? customer?.name : null,
+        customerPhone: (finalTableStatus === 'occupied') ? customer?.phone : null
       }, { new: true });
       if (req.io) req.io.to(`restaurant_${restaurantId}`).emit('tableUpdate', updatedTable);
     }
@@ -203,7 +205,7 @@ exports.createOrder = async (req, res) => {
       sendNotification(restaurantId, req.io, {
         message: `New Order #${order.orderNumber} received for ₹${order.total}`,
         type: 'order',
-        targetRoles: ['owner', 'manager', 'kitchen'],
+        targetRoles: ['owner', 'manager', 'kitchen', 'staff', 'waiter'],
         link: '/orders'
       });
     }
@@ -241,10 +243,10 @@ exports.updateOrderStatus = async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     order.status = req.body.status;
     if (req.body.status === 'completed' && order.tableId) {
-      const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'maintenance', currentOrderId: null }, { new: true });
+      const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'maintenance', currentOrderId: null, customerName: null, customerPhone: null }, { new: true });
       if (req.io) req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
     } else if (req.body.status === 'cancelled' && order.tableId) {
-      const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'available', currentOrderId: null }, { new: true });
+      const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'available', currentOrderId: null, customerName: null, customerPhone: null }, { new: true });
       if (req.io) req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
     }
     await order.save();
@@ -321,7 +323,7 @@ exports.updatePayment = async (req, res) => {
     if (req.body.paymentStatus === 'paid') {
       order.status = 'completed';
       if (order.tableId) {
-        const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'maintenance', currentOrderId: null }, { new: true });
+        const updatedTable = await Table.findByIdAndUpdate(order.tableId, { status: 'maintenance', currentOrderId: null, customerName: null, customerPhone: null }, { new: true });
         if (req.io) req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
       }
       if (order.customerId) {
@@ -337,6 +339,14 @@ exports.updatePayment = async (req, res) => {
     // When payment completes the order, auto-assign any unassigned orders
     if (req.body.paymentStatus === 'paid') {
       await autoAssignUnassignedOrders(order.restaurantId, req.io);
+      
+      // Payment notification
+      sendNotification(order.restaurantId, req.io, {
+        message: `Payment of ₹${order.total} received for Order #${order.orderNumber} via ${order.paymentMethod || 'cash'}`,
+        type: 'payment',
+        targetRoles: ['owner', 'manager', 'staff', 'waiter'],
+        link: '/orders'
+      });
     }
 
     res.json({ success: true, data: order });
