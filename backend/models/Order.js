@@ -65,7 +65,8 @@ orderSchema.pre('save', async function(next) {
   if (!this.orderNumber) {
     const count = await mongoose.model('Order').countDocuments({ restaurantId: this.restaurantId });
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-    this.orderNumber = `ORD-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+    const shortRestId = this.restaurantId.toString().slice(-4).toUpperCase();
+    this.orderNumber = `ORD-${shortRestId}-${dateStr}-${String(count + 1).padStart(4, '0')}`;
   }
   next();
 });
