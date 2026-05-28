@@ -281,7 +281,7 @@ export default function CustomerMenu() {
 
   const S = styles;
 
-  if (loading) return <div style={S.center}><div className="animate-spin" style={{ width: 36, height: 36, border: '3px solid #ddd', borderTop: '3px solid #ff6b35', borderRadius: '50%' }} /></div>;
+  if (loading) return <div style={S.center}><div className="resto-loader"></div></div>;
   if (!restaurant) return <div style={S.center}><div style={{ fontSize: '3rem' }}>😔</div><h2>Restaurant not found</h2></div>;
 
   // TRACKING VIEW

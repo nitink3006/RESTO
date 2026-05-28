@@ -74,7 +74,7 @@ export default function Dashboard() {
     }
   };
 
-  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
 
   const safeStats = stats || { today: {}, last7Days: [], orderTypes: {}, recentOrders: [] };
 

@@ -46,7 +46,7 @@ export default function Login() {
             <input className="input" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required />
           </div>
           <button className="btn btn-primary btn-lg" type="submit" disabled={loading} style={{ width: '100%', marginTop: 8 }}>
-            {loading ? <span className="animate-spin" style={{ width: 20, height: 20, border: '2px solid rgba(255,255,255,0.3)', borderTop: '2px solid #fff', borderRadius: '50%', display: 'inline-block' }} /> : 'Sign In'}
+            {loading ? <span className="resto-loader-sm"></span> : 'Sign In'}
           </button>
         </form>
 

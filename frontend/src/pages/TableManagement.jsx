@@ -119,7 +119,7 @@ export default function TableManagement() {
     }
   };
   
-  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
 
   const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };
   tables.forEach(t => { if (counts[t.status] !== undefined) counts[t.status]++; });

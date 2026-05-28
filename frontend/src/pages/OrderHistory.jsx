@@ -96,7 +96,7 @@ export default function OrderHistory() {
       {/* Orders Table */}
       <div className="glass-card" style={{ overflow: 'hidden' }}>
         {loading ? (
-          <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 36, height: 36, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>
+          <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>
         ) : filtered.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)' }}>
             <HiOutlineClipboardList style={{ fontSize: 48, marginBottom: 12 }} />

@@ -21,7 +21,7 @@ export default function Analytics() {
     setLoading(false);
   };
 
-  if (loading) return <div className="flex-center" style={{ padding: 80 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="flex-center" style={{ padding: 80 }}><div className="resto-loader"></div></div>;
   if (!data) return null;
 
   const { summary, revenueByDay, topItems, statusBreakdown, paymentBreakdown } = data;

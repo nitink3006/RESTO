@@ -136,7 +136,7 @@ export default function KitchenDisplay() {
     served: { label: 'SERVED', bg: '#00bfa5', nextAction: 'completed', nextLabel: '✅ Complete' },
   };
 
-  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
 
   // Group by status
   const columns = [

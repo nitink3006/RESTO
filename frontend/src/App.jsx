@@ -24,7 +24,7 @@ import './index.css';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="flex-center" style={{ height: '100vh' }}><div className="animate-spin" style={{ width: 40, height: 40, border: '3px solid var(--glass-border)', borderTop: '3px solid var(--accent)', borderRadius: '50%' }} /></div>;
+  if (loading) return <div className="flex-center" style={{ height: '100vh' }}><div className="resto-loader"></div></div>;
   if (!user) return <Navigate to="/login" />;
   return children;
 }
