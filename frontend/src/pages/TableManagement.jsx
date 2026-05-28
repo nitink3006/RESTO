@@ -119,7 +119,33 @@ export default function TableManagement() {
     }
   };
   
-  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
+  if (loading) return (
+    <div className="animate-fadeIn">
+      {/* Header Skeleton */}
+      <div className="skeleton" style={{ height: 36, width: 250, marginBottom: 8 }}></div>
+      <div className="skeleton" style={{ height: 18, width: 350, marginBottom: 32 }}></div>
+      
+      {/* Stat Cards Skeleton */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
+        {[1,2,3,4].map(i => <div key={i} className="skeleton" style={{ height: 80, borderRadius: 16 }}></div>)}
+      </div>
+
+      {/* Tables Grid Skeleton */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 24 }}>
+        {[1,2,3,4,5,6,7,8].map(i => (
+          <div key={i} className="glass-card" style={{ padding: 20, height: 160, display: 'flex', flexDirection: 'column' }}>
+            <div className="flex-between" style={{ marginBottom: 16 }}>
+              <div className="skeleton" style={{ height: 28, width: 70, borderRadius: 8 }}></div>
+              <div className="skeleton" style={{ height: 24, width: 60, borderRadius: 12 }}></div>
+            </div>
+            <div className="skeleton" style={{ height: 16, width: 100, marginBottom: 8 }}></div>
+            <div className="skeleton" style={{ height: 16, width: 140, marginBottom: 'auto' }}></div>
+            <div className="skeleton" style={{ height: 32, width: '100%', marginTop: 16, borderRadius: 8 }}></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };
   tables.forEach(t => { if (counts[t.status] !== undefined) counts[t.status]++; });
@@ -376,7 +402,8 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
             <div style={{ padding: 16, background: 'var(--bg-tertiary)', borderRadius: 12, marginBottom: 16 }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}><HiOutlineReceiptTax /> Bill Summary</div>
               <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>Subtotal</span><span>₹{order.subtotal?.toFixed(0)}</span></div>
-              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>GST ({restaurant?.settings?.taxRate || 5}%)</span><span>₹{order.taxAmount?.toFixed(0)}</span></div>
+              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>CGST ({(restaurant?.settings?.taxRate || 5) / 2}%)</span><span>₹{(order.taxAmount / 2).toFixed(2)}</span></div>
+              <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>SGST ({(restaurant?.settings?.taxRate || 5) / 2}%)</span><span>₹{(order.taxAmount / 2).toFixed(2)}</span></div>
               {order.serviceCharge > 0 && (<div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--text-secondary)' }}>Service Charge</span><span>₹{order.serviceCharge?.toFixed(0)}</span></div>)}
               {order.discount > 0 && (<div className="flex-between" style={{ marginBottom: 6, fontSize: '0.88rem' }}><span style={{ color: 'var(--success)' }}>Discount</span><span style={{ color: 'var(--success)' }}>-₹{order.discount?.toFixed(0)}</span></div>)}
               <div className="flex-between" style={{ paddingTop: 10, borderTop: '1px solid var(--glass-border)', fontWeight: 800, fontSize: '1.2rem' }}><span>Total</span><span style={{ color: 'var(--accent)' }}>₹{order.total?.toFixed(0)}</span></div>

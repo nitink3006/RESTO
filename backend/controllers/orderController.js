@@ -149,7 +149,7 @@ exports.createOrder = async (req, res) => {
     const assignedTo = await findBestKitchenMember(restaurantId);
 
     // Auto-assign waiter from table if assigned
-    let createdBy = req.user?._id;
+    let createdBy = source === 'qr-menu' ? null : (req.user?._id || null);
     if (tableId) {
       const table = await Table.findById(tableId);
       if (table && table.assignedWaiter) {
@@ -193,8 +193,9 @@ exports.createOrder = async (req, res) => {
     restaurant.stats.totalRevenue += total;
     await restaurant.save();
 
+    const populated = await Order.findById(order._id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('assignedTo', 'name').populate('createdBy', 'name');
+
     if (req.io) {
-      const populated = await Order.findById(order._id).populate('customerId', 'name phone').populate('tableId', 'tableNumber').populate('assignedTo', 'name');
       req.io.to(`restaurant_${restaurantId}`).emit('newOrder', populated);
       // Notify specific kitchen member
       if (assignedTo) {
@@ -209,7 +210,7 @@ exports.createOrder = async (req, res) => {
         link: '/orders'
       });
     }
-    res.status(201).json({ success: true, data: order });
+    res.status(201).json({ success: true, data: populated });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -228,7 +229,7 @@ exports.getOrders = async (req, res) => {
       filter.createdAt = { $gte: s, $lte: e };
     }
     const orders = await Order.find(filter).populate('customerId', 'name phone')
-      .populate('tableId', 'tableNumber').populate('createdBy', 'name role')
+      .populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('createdBy', 'name role')
       .populate('assignedTo', 'name role')
       .sort('-createdAt').limit(parseInt(req.query.limit) || 50);
     res.json({ success: true, data: orders, count: orders.length });
@@ -357,7 +358,7 @@ exports.updatePayment = async (req, res) => {
 
 exports.getOrder = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id).populate('customerId', 'name phone').populate('tableId', 'tableNumber');
+    const order = await Order.findById(req.params.id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('createdBy', 'name').populate('assignedTo', 'name');
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     res.json({ success: true, data: order });
   } catch (error) {

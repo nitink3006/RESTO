@@ -113,7 +113,7 @@ export default function Dashboard() {
               return (
                 <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>₹{d.revenue >= 1000 ? (d.revenue/1000).toFixed(1)+'k' : Math.round(d.revenue)}</span>
-                  <div style={{ width: '100%', height: h || 4, background: d.revenue > 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated)', borderRadius: 6, minHeight: 4, transition: 'height 0.5s ease' }} />
+                  <div style={{ width: '100%', height: h || 4, background: d.revenue > 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated)', borderRadius: 6, minHeight: 4, transition: 'height 0.5s ease', animation: 'growUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards', animationDelay: `${i * 0.1}s`, transformOrigin: 'bottom' }} />
                   <span style={{ fontSize: '0.6rem', color: 'var(--text-muted)', textAlign:'center' }}>{d.date}</span>
                 </div>
               );
@@ -137,7 +137,7 @@ export default function Dashboard() {
                   <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{count} ({pct}%)</span>
                 </div>
                 <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
-                  <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent-gradient)', borderRadius: 4, transition: 'width 0.6s ease' }} />
+                  <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent-gradient)', borderRadius: 4, transition: 'width 0.6s ease', animation: 'growRight 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards', transformOrigin: 'left' }} />
                 </div>
               </div>
             );

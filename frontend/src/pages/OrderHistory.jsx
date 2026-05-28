@@ -266,10 +266,16 @@ function BillModal({ order, restaurant, onClose }) {
               <span>{fmt(order.subtotal)}</span>
             </div>
             {order.taxAmount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.85rem' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Tax / GST ({restaurant?.settings?.taxRate}%)</span>
-                <span>{fmt(order.taxAmount)}</span>
-              </div>
+              <>
+                <div className="flex-between" style={{ padding: '8px 0' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>CGST ({(restaurant?.settings?.taxRate || 5) / 2}%)</span>
+                  <span>₹{(order.taxAmount / 2).toFixed(2)}</span>
+                </div>
+                <div className="flex-between" style={{ padding: '8px 0' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>SGST ({(restaurant?.settings?.taxRate || 5) / 2}%)</span>
+                  <span>₹{(order.taxAmount / 2).toFixed(2)}</span>
+                </div>
+              </>
             )}
             {order.serviceCharge > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: '0.85rem' }}>

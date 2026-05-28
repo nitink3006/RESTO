@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+let globalAudioCtx = null;
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
@@ -79,26 +80,33 @@ export default function KitchenDisplay() {
 
   const playAlert = () => {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      if (!globalAudioCtx) {
+        globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (globalAudioCtx.state === 'suspended') {
+        globalAudioCtx.resume();
+      }
+      const osc = globalAudioCtx.createOscillator();
+      const gain = globalAudioCtx.createGain();
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(globalAudioCtx.destination);
       osc.frequency.value = 800;
       gain.gain.value = 0.3;
       osc.start();
-      osc.stop(ctx.currentTime + 0.3);
+      osc.stop(globalAudioCtx.currentTime + 0.3);
       setTimeout(() => {
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
+        const osc2 = globalAudioCtx.createOscillator();
+        const gain2 = globalAudioCtx.createGain();
         osc2.connect(gain2);
-        gain2.connect(ctx.destination);
+        gain2.connect(globalAudioCtx.destination);
         osc2.frequency.value = 1000;
         gain2.gain.value = 0.3;
         osc2.start();
-        osc2.stop(ctx.currentTime + 0.3);
+        osc2.stop(globalAudioCtx.currentTime + 0.3);
       }, 350);
-    } catch (e) {}
+    } catch (e) {
+      console.error("Audio play failed:", e);
+    }
   };
 
   const handleItemStatus = async (orderId, itemId, newStatus) => {
@@ -112,6 +120,42 @@ export default function KitchenDisplay() {
   const handleOrderStatus = async (orderId, status) => {
     const res = await api.updateOrderStatus(orderId, { status });
     if (res.success) { toast.success(`Order → ${status}`); loadOrders(); }
+  };
+
+  const handleDragStart = (e, orderId) => {
+    if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(30);
+    e.dataTransfer.setData('orderId', orderId);
+    e.currentTarget.style.opacity = '0.4';
+  };
+
+  const handleDragEnd = (e) => {
+    e.currentTarget.style.opacity = '1';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+  };
+
+  const handleDragLeave = (e) => {
+    e.currentTarget.style.background = 'var(--bg-secondary)';
+  };
+
+  const handleDrop = (e, newStatus) => {
+    e.preventDefault();
+    e.currentTarget.style.background = 'var(--bg-secondary)';
+    
+    const orderId = e.dataTransfer.getData('orderId');
+    if (!orderId) return;
+    
+    // Find current order to prevent dropping in same status
+    const order = orders.find(o => o._id === orderId);
+    if (order && order.status === newStatus) return;
+    
+    if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(50);
+    
+    // If dropping into preparing from confirmed/pending, it works.
+    handleOrderStatus(orderId, newStatus);
   };
 
   const getTimeSince = (date) => {
@@ -176,15 +220,27 @@ export default function KitchenDisplay() {
               <span>{col.title}</span>
               <span className="badge badge-accent">{col.orders.length}</span>
             </div>
-            <div style={{ background: 'var(--bg-secondary)', borderRadius: '0 0 12px 12px', padding: 12, minHeight: 200, display: 'flex', flexDirection: 'column', gap: 12, border: '1px solid var(--glass-border)', borderTop: 'none' }}>
+            <div 
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={(e) => handleDrop(e, col.key)}
+              style={{ background: 'var(--bg-secondary)', borderRadius: '0 0 12px 12px', padding: 12, minHeight: 200, display: 'flex', flexDirection: 'column', gap: 12, border: '1px solid var(--glass-border)', borderTop: 'none', transition: 'background 0.2s' }}
+            >
               {col.orders.map(order => {
                 const cfg = statusConfig[order.status] || statusConfig.pending;
                 return (
-                  <div key={order._id} style={{
-                    background: 'var(--bg-tertiary)', borderRadius: 12, padding: 16,
-                    borderLeft: `4px solid ${cfg.bg}`,
-                    animation: order.status === 'pending' ? 'glow 2s infinite' : 'none'
-                  }}>
+                  <div 
+                    key={order._id} 
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, order._id)}
+                    onDragEnd={handleDragEnd}
+                    style={{
+                      background: 'var(--bg-tertiary)', borderRadius: 12, padding: 16,
+                      borderLeft: `4px solid ${cfg.bg}`, cursor: 'grab',
+                      boxShadow: 'var(--shadow-sm)', transition: 'all 0.2s ease',
+                      animation: order.status === 'pending' ? 'glow 2s infinite' : 'none'
+                    }}
+                  >
                     {/* Header */}
                     <div className="flex-between" style={{ marginBottom: 10 }}>
                       <div>

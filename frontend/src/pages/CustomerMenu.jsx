@@ -4,7 +4,8 @@ import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Leaf, Flame, Star, Utensils, X, Check, User, Info, ArrowLeft, ArrowRight, Search, Plus, Minus, Heart, CircleDot, ChevronDown } from 'lucide-react';
+import { Leaf, Flame, Star, Utensils, X, Check, User, Info, ArrowLeft, ArrowRight, Search, Plus, Minus, Heart, CircleDot, ChevronDown, Download } from 'lucide-react';
+import { generateBillHTML } from '../utils/printUtils';
 
 export default function CustomerMenu() {
   const { slug } = useParams();
@@ -54,8 +55,13 @@ export default function CustomerMenu() {
     // Explicitly join the restaurant room since CustomerMenu is public and AuthContext doesn't know the restaurant yet
     socket.emit('joinRestaurant', restaurant._id);
 
-    const handleTableUpdate = () => {
+    const handleTableUpdate = (updatedTable) => {
       api.getAvailableTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
+      // If the currently placed order belongs to this table, refresh to get new waiter assignment
+      if (placedOrder && placedOrder.tableId && 
+         (placedOrder.tableId._id === updatedTable?._id || placedOrder.tableId === updatedTable?._id)) {
+        refreshOrder(placedOrder._id);
+      }
     };
     
     const handleMenuUpdate = () => {
@@ -82,6 +88,14 @@ export default function CustomerMenu() {
       socket.off('orderUpdate', handleOrderUpdate);
     };
   }, [restaurant, placedOrder, socket]);
+
+  // Fallback Polling (in case sockets drop on mobile browsers)
+  useEffect(() => {
+    if (placedOrder && ['pending', 'confirmed', 'preparing', 'ready'].includes(placedOrder.status)) {
+      const interval = setInterval(() => refreshOrder(placedOrder._id), 10000);
+      return () => clearInterval(interval);
+    }
+  }, [placedOrder]);
 
   const loadRestaurant = async () => {
     try {
@@ -125,16 +139,20 @@ export default function CustomerMenu() {
     if (res.success) setPlacedOrder(res.data);
   };
 
-  const handleAddToCartClick = (item) => {
+  const handleAddToCartClick = (e, item) => {
     if (item.customizations && item.customizations.length > 0) {
       setCustomizationItem(item);
       setSelectedCustomizations({});
       return;
     }
-    addToCart(item);
+    addToCart(item, 0, [], e);
   };
 
-  const addToCart = (item, customPrice = 0, customizations = []) => {
+  const addToCart = (item, customPrice = 0, customizations = [], e = null) => {
+    if (window.navigator && window.navigator.vibrate) {
+      window.navigator.vibrate(50); // Haptic feedback
+    }
+
     const finalPrice = item.discountPrice > 0 ? item.discountPrice : item.price;
     const itemPriceWithCustoms = finalPrice + customPrice;
     
@@ -146,6 +164,42 @@ export default function CustomerMenu() {
     else setCart([...cart, { menuItemId: item._id, name: item.name, price: itemPriceWithCustoms, basePrice: finalPrice, quantity: 1, isVeg: item.isVeg, customizations }]);
     
     toast.success(`${item.name} added!`, { duration: 1200, style: { background: '#1a1a2e', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' } });
+
+    // Fly-to-cart animation
+    if (e && e.currentTarget) {
+      const btn = e.currentTarget;
+      const rect = btn.getBoundingClientRect();
+      const flyingDot = document.createElement('div');
+      flyingDot.style.position = 'fixed';
+      flyingDot.style.left = `${rect.left + rect.width / 2 - 12}px`;
+      flyingDot.style.top = `${rect.top + rect.height / 2 - 12}px`;
+      flyingDot.style.width = '24px';
+      flyingDot.style.height = '24px';
+      flyingDot.style.background = 'var(--accent)';
+      flyingDot.style.borderRadius = '50%';
+      flyingDot.style.zIndex = '99999';
+      flyingDot.style.boxShadow = '0 4px 12px rgba(255,107,53,0.5)';
+      flyingDot.style.transition = 'all 0.6s cubic-bezier(0.25, 1, 0.5, 1)';
+      document.body.appendChild(flyingDot);
+
+      setTimeout(() => {
+        const cartBtn = document.getElementById('floating-cart-btn');
+        if (cartBtn) {
+          const cartRect = cartBtn.getBoundingClientRect();
+          flyingDot.style.left = `${cartRect.left + cartRect.width / 2 - 12}px`;
+          flyingDot.style.top = `${cartRect.top + cartRect.height / 2 - 12}px`;
+          flyingDot.style.transform = 'scale(0.1)';
+          flyingDot.style.opacity = '0.5';
+        } else {
+          flyingDot.style.top = '100vh'; // Fallback
+          flyingDot.style.opacity = '0';
+        }
+      }, 10);
+
+      setTimeout(() => {
+        if(document.body.contains(flyingDot)) document.body.removeChild(flyingDot);
+      }, 600);
+    }
     
     if (item.pairsWith && item.pairsWith.length > 0) {
       setShowRecommendations(item.pairsWith);
@@ -194,9 +248,9 @@ export default function CustomerMenu() {
     const res = await api.validateCoupon(restaurant._id, promoCodeInput, cartTotal);
     if (res.success) {
       setAppliedPromo(res.data);
-      toast.success('Promo applied!');
+      toast.success('Promo applied!', { id: 'promo-toast' });
     } else {
-      toast.error(res.message);
+      toast.error(res.message, { id: 'promo-toast' });
       setAppliedPromo(null);
     }
   };
@@ -288,82 +342,217 @@ export default function CustomerMenu() {
   if (view === 'tracking' && placedOrder) return (
     <div style={S.page}><Toaster />
       <div style={S.card}>
-        <div style={{ fontSize: '3.5rem', textAlign: 'center', marginBottom: 12 }}>
-          {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? <Flame size={48} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> : '🎉'}
+        <div style={{ fontSize: '2.5rem', textAlign: 'center', marginBottom: 8 }}>
+          {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? <Flame size={36} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> : '🎉'}
         </div>
-        <h2 style={S.h2}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
-        <p style={{ textAlign: 'center', color: '#888', marginBottom: 20 }}>Order #{placedOrder.orderNumber}</p>
+        <h2 style={{ ...S.h2, fontSize: '1.4rem', marginBottom: 4 }}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
+        <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>Order #{placedOrder.orderNumber?.slice(-4)}</p>
         
-        {placedOrder.createdBy && (
-          <div style={{ textAlign: 'center', marginBottom: 20 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 14px', borderRadius: 20, background: 'rgba(255, 107, 53, 0.15)', color: '#ff6b35', fontSize: '0.8rem', fontWeight: 700 }}>
-              <User size={12} /> Waiter: {placedOrder.createdBy.name || placedOrder.createdBy}
-            </span>
-          </div>
-        )}
-
-        {/* Status Steps */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, padding: '0 10px' }}>
-          {['confirmed','preparing','ready','served'].map((s, i) => {
-            const done = ['confirmed','preparing','ready','served'].indexOf(placedOrder.status) >= i;
-            return (<div key={s} style={{ textAlign: 'center', flex: 1 }}>
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: done ? '#ff6b35' : '#eee', color: done ? '#fff' : '#aaa', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px', fontWeight: 700, fontSize: '0.8rem' }}>
-                {done ? <Check size={14} /> : i + 1}
-              </div>
-              <div style={{ fontSize: '0.65rem', color: done ? '#ff6b35' : '#aaa', textTransform: 'capitalize', fontWeight: 600 }}>{s}</div>
-            </div>);
-          })}
-        </div>
-
-        {/* Items */}
-        <div style={{ background: 'var(--bg-tertiary)', borderRadius: 16, padding: 16, marginBottom: 16, border: '1px solid var(--glass-border-dark)' }}>
-          {placedOrder.items?.map((it, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: i < placedOrder.items.length - 1 ? '1px solid var(--glass-border)' : 'none' }}>
-              <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>{it.isVeg ? <CircleDot size={12} color="#10b981" /> : <CircleDot size={12} color="#ef4444" />} {it.name} ×{it.quantity}</span>
-              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>₹{(it.price * it.quantity).toFixed(0)}</span>
+        {(() => {
+          const waiterName = placedOrder.tableId?.assignedWaiter?.name || placedOrder.createdBy?.name;
+          const tableNum = placedOrder.tableId?.tableNumber || customer?.tableNumber;
+          
+          if (!waiterName && !tableNum) return null;
+          return (
+            <div style={{ textAlign: 'center', marginBottom: 12, display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {tableNum && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 16, background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 700, border: '1px solid var(--glass-border-dark)' }}>
+                  Table {tableNum}
+                </span>
+              )}
+              {waiterName ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 16, background: 'rgba(255, 107, 53, 0.15)', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700 }}>
+                  <User size={10} /> Waiter: {waiterName}
+                </span>
+              ) : tableNum ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 16, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 500, border: '1px dashed var(--glass-border-dark)' }}>
+                  <User size={10} /> Unassigned
+                </span>
+              ) : null}
             </div>
-          ))}
-        </div>
+          );
+        })()}
 
-        {/* Bill */}
-        <div style={{ background: 'var(--bg-tertiary)', borderRadius: 16, padding: 16, marginBottom: 16, border: '1px solid var(--glass-border-dark)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Subtotal</span><span style={{ color: 'var(--text-primary)' }}>₹{placedOrder.subtotal?.toFixed(0)}</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>GST ({taxRate}%)</span><span style={{ color: 'var(--text-primary)' }}>₹{placedOrder.taxAmount?.toFixed(0)}</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.2rem', borderTop: '1px solid var(--glass-border)', paddingTop: 10, marginTop: 6 }}>
-            <span style={{ color: 'var(--text-primary)' }}>Total</span><span style={{ color: 'var(--accent)' }}>₹{placedOrder.total?.toFixed(0)}</span>
+        {/* Animated Status Tracker (Domino's Style) */}
+        <div style={{ position: 'relative', marginBottom: 30, padding: '0 10px', marginTop: 16 }}>
+          {/* Track Line Container */}
+          <div style={{ position: 'absolute', top: 14, left: 35, right: 35, height: 4 }}>
+            {/* Background Bar */}
+            <div style={{ width: '100%', height: '100%', background: 'var(--glass-border)', borderRadius: 2 }}></div>
+            
+            {/* Active Animated Bar */}
+            <div style={{ 
+              position: 'absolute', top: 0, left: 0, height: '100%', 
+              background: 'var(--accent)', borderRadius: 2, zIndex: 1,
+              width: `${Math.max(0, ['pending', 'confirmed','preparing','ready','served'].indexOf(placedOrder.status) - 1) * 33.33}%`,
+              transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)',
+              boxShadow: '0 0 10px var(--accent-glow)'
+            }}></div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
+            {[
+              { id: 'confirmed', icon: '📝', label: 'Placed' },
+              { id: 'preparing', icon: '👨‍🍳', label: 'Cooking' },
+              { id: 'ready', icon: '🛎️', label: 'Ready' },
+              { id: 'served', icon: '🍽️', label: 'Served' }
+            ].map((step, i) => {
+              const statusIndex = ['pending', 'confirmed','preparing','ready','served'].indexOf(placedOrder.status);
+              const stepIndex = i + 1; // mapping to confirmed (1), preparing (2), ready (3), served (4)
+              const isPast = statusIndex > stepIndex;
+              const isActive = statusIndex === stepIndex;
+              
+              return (
+                <div key={step.id} style={{ textAlign: 'center', width: 50, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                  <div style={{ 
+                    width: 32, height: 32, borderRadius: '50%', 
+                    background: isPast ? 'var(--accent)' : 'var(--bg-primary)',
+                    border: `2px solid ${isPast || isActive ? 'var(--accent)' : 'var(--glass-border-dark)'}`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', 
+                    fontSize: '0.9rem', marginBottom: 8,
+                    boxShadow: isActive ? '0 0 0 4px rgba(255,107,53,0.15)' : 'none',
+                    transition: 'all 0.4s ease',
+                    opacity: (!isPast && !isActive) ? 0.6 : 1,
+                    filter: (!isPast && !isActive) ? 'grayscale(100%)' : 'none'
+                  }}>
+                    {isPast ? <Check size={18} color="#fff" strokeWidth={3.5} /> : step.icon}
+                  </div>
+                  <div style={{ 
+                    fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.5px',
+                    fontWeight: isPast || isActive ? 800 : 600,
+                    color: isPast || isActive ? 'var(--text-primary)' : 'var(--text-muted)',
+                    transition: 'color 0.4s ease'
+                  }}>
+                    {step.label}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
-        {/* Payment Options */}
+
+        {/* Digital Receipt View */}
+        <div style={{
+          position: 'relative',
+          background: 'var(--text-primary)', // White in light mode, off-white in dark mode
+          color: 'var(--bg-primary)', // Dark text
+          borderRadius: '4px',
+          padding: '24px 20px',
+          marginTop: '30px',
+          marginBottom: '20px',
+          boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+        }}>
+          {/* Jagged Top Edge */}
+          <div style={{
+            position: 'absolute', top: -6, left: 0, right: 0, height: 6,
+            background: 'linear-gradient(-45deg, transparent 4px, var(--text-primary) 4px), linear-gradient(45deg, transparent 4px, var(--text-primary) 4px)',
+            backgroundSize: '8px 8px',
+            backgroundRepeat: 'repeat-x'
+          }} />
+          
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>{restaurant?.name || 'Restaurant'}</h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Receipt • Order #{placedOrder.orderNumber?.slice(-4)}</p>
+            <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
+          </div>
+
+          {/* Items */}
+          <div style={{ marginBottom: 16 }}>
+            {placedOrder.items?.map((it, i) => (
+              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: '0.85rem', fontWeight: 600 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>{it.quantity} x {it.name}</span>
+                <span>₹{(it.price * it.quantity).toFixed(0)}</span>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
+
+          {/* Bill */}
+          <div style={{ fontSize: '0.85rem', fontWeight: 500 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><span style={{ opacity: 0.7 }}>Subtotal</span><span>₹{placedOrder.subtotal?.toFixed(0)}</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><span style={{ opacity: 0.7 }}>CGST ({taxRate / 2}%)</span><span>₹{(placedOrder.taxAmount / 2).toFixed(2)}</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><span style={{ opacity: 0.7 }}>SGST ({taxRate / 2}%)</span><span>₹{(placedOrder.taxAmount / 2).toFixed(2)}</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.2rem', marginTop: 12, paddingTop: 12, borderTop: '2px solid rgba(0,0,0,0.8)' }}>
+              <span>Total</span><span>₹{placedOrder.total?.toFixed(0)}</span>
+            </div>
+          </div>
+
+          {/* Payment Status inside Receipt */}
+          <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
+          <div style={{ textAlign: 'center', fontSize: '0.8rem', fontWeight: 700 }}>
+             {placedOrder.paymentStatus === 'paid' ? (
+               <span style={{ color: '#10b981' }}>PAID VIA {placedOrder.paymentMethod?.toUpperCase() || 'CASH'}</span>
+             ) : (
+               <span style={{ color: '#ff6b35' }}>PAYMENT PENDING</span>
+             )}
+          </div>
+
+          {/* Jagged Bottom Edge */}
+          <div style={{
+            position: 'absolute', bottom: -6, left: 0, right: 0, height: 6,
+            background: 'linear-gradient(-45deg, var(--text-primary) 4px, transparent 4px), linear-gradient(45deg, var(--text-primary) 4px, transparent 4px)',
+            backgroundSize: '8px 8px',
+            backgroundRepeat: 'repeat-x'
+          }} />
+        </div>
+
+        {/* Download / Print Invoice Button */}
+        <button 
+          onClick={() => {
+            try {
+              const html = generateBillHTML(placedOrder, restaurant);
+              const billWindow = window.open('', '_blank', 'width=500,height=700');
+              if (billWindow) {
+                billWindow.document.write(html);
+                billWindow.document.close();
+              } else {
+                toast.error('Popup blocked! Please allow popups to download invoice.');
+              }
+            } catch (err) {
+              toast.error('Error generating invoice: ' + err.message);
+            }
+          }}
+          style={{
+            width: '100%', padding: '14px', borderRadius: '12px',
+            background: 'var(--bg-secondary)', border: '1px solid var(--glass-border-dark)',
+            color: 'var(--text-primary)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+            marginBottom: 20, cursor: 'pointer', transition: 'all 0.2s'
+          }}
+        >
+          <Download size={18} /> Download Invoice
+        </button>
+
+        {/* Payment Options (Only if Unpaid) */}
         {placedOrder.paymentStatus !== 'paid' && (
-          <div style={{ background: 'var(--bg-tertiary)', borderRadius: 16, padding: 16, marginBottom: 16, border: '1px solid var(--glass-border-dark)' }}>
-            <h4 style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-primary)' }}> Payment Method</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+          <div style={{ background: 'var(--bg-tertiary)', borderRadius: 12, padding: '16px', marginBottom: 20, border: '1px solid var(--glass-border-dark)' }}>
+            <h4 style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: 12, textAlign: 'center', color: 'var(--text-primary)' }}>Select Payment Method</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               {[
-                { id: 'cash', label: 'Cash', icon: '' },
-                { id: 'upi', label: 'UPI', icon: '' },
-                { id: 'card', label: 'Card', icon: '' }
+                { id: 'cash', label: 'Cash', icon: '💵' },
+                { id: 'upi', label: 'UPI', icon: '📱' },
+                { id: 'card', label: 'Card', icon: '💳' }
               ].map(m => (
                 <button 
                   key={m.id}
                   onClick={() => handleSelectPayment(m.id)}
                   style={{ 
-                    padding: '12px 4px', borderRadius: 12, border: `1px solid ${placedOrder.paymentMethod === m.id ? 'var(--accent)' : 'transparent'}`,
+                    padding: '12px 8px', borderRadius: 8, border: `2px solid ${placedOrder.paymentMethod === m.id ? 'var(--accent)' : 'transparent'}`,
                     background: placedOrder.paymentMethod === m.id ? 'var(--accent-glow)' : 'var(--bg-secondary)', color: placedOrder.paymentMethod === m.id ? 'var(--accent)' : 'var(--text-secondary)',
-                    fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                    boxShadow: placedOrder.paymentMethod === m.id ? 'none' : 'var(--shadow-sm)'
+                    fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                    boxShadow: placedOrder.paymentMethod === m.id ? '0 0 10px var(--accent-glow)' : 'var(--shadow-sm)'
                   }}
                 >
-                  <span style={{ fontSize: '1.2rem' }}>{m.icon}</span>
+                  <span style={{ fontSize: '1.4rem' }}>{m.icon}</span>
                   {m.label}
                 </button>
               ))}
             </div>
-            <div style={{ marginTop: 12, padding: '10px', background: '#fff', borderRadius: 8, border: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.75rem', color: '#666' }}>Status</span>
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#ff6b35' }}>
-                {placedOrder.paymentMethod ? `Pay at counter (${placedOrder.paymentMethod.toUpperCase()})` : '⏳ Pay at counter'}
-              </span>
-            </div>
+            {placedOrder.paymentMethod && (
+              <div style={{ marginTop: 16, textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                Please pay via <strong style={{ color: 'var(--accent)' }}>{placedOrder.paymentMethod.toUpperCase()}</strong> at the counter.
+              </div>
+            )}
           </div>
         )}
 
@@ -568,7 +757,7 @@ export default function CustomerMenu() {
                 <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#1565c0', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.5px' }}>OFFER</div>
                 <div style={{ fontSize: '1.3rem', fontWeight: 900, color: '#1565c0', marginBottom: 4, letterSpacing: '0.5px' }}>{coupon.discountType === 'percentage' ? `${coupon.discountValue}% OFF` : `₹${coupon.discountValue} OFF`}</div>
                 <div style={{ fontSize: '0.75rem', color: '#1976d2', marginBottom: 16, fontWeight: 700 }}>
-                  {coupon.minOrderAmount > 0 ? `Above ₹${coupon.minOrderAmount}` : 'No Min Order'}
+                  {coupon.minOrderValue > 0 ? `Above ₹${coupon.minOrderValue}` : 'No Min Order'}
                 </div>
                 <div style={{ marginTop: 'auto', background: '#fff', padding: '8px 12px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1.5px dashed #90caf9' }}>
                   <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#1565c0', letterSpacing: '1px' }}>{coupon.code}</span>
@@ -607,7 +796,7 @@ export default function CustomerMenu() {
                         {item.discountPrice > 0 && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>₹{item.price}</div>}
                       </div>
                       {!ci ? (
-                        <button style={{ padding: '6px 20px', background: 'rgba(255,107,53,0.1)', color: '#ff6b35', border: '1px solid rgba(255,107,53,0.3)', borderRadius: 10, fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => handleAddToCartClick(item)}>ADD</button>
+                        <button style={{ padding: '6px 20px', background: 'rgba(255,107,53,0.1)', color: '#ff6b35', border: '1px solid rgba(255,107,53,0.3)', borderRadius: 10, fontWeight: 800, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s' }} onClick={(e) => handleAddToCartClick(e, item)}>ADD</button>
                       ) : (
                         <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Added</span>
                       )}
@@ -660,7 +849,7 @@ export default function CustomerMenu() {
             <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}><Info size={14} style={{ display: "inline-block", verticalAlign: "middle" }} /> Goes well with</div>
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
               {showRecommendations.map(rec => (
-                <button key={rec._id} onClick={() => handleAddToCartClick(rec)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', border: '1px solid var(--glass-border-dark)', borderRadius: 8, background: 'var(--bg-tertiary)', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                <button key={rec._id} onClick={(e) => handleAddToCartClick(e, rec)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', border: '1px solid var(--glass-border-dark)', borderRadius: 8, background: 'var(--bg-tertiary)', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   {rec.isVeg ? <CircleDot size={12} color="#10b981" /> : <CircleDot size={12} color="#ef4444" />} {rec.name} <span style={{ color: 'var(--accent)' }}>+₹{rec.price}</span>
                 </button>
               ))}
@@ -709,7 +898,7 @@ export default function CustomerMenu() {
                         <button style={{ width: 30, height: 30, border: 'none', background: 'var(--accent-glow)', cursor: 'pointer', fontWeight: 700, color: 'var(--accent)', fontSize: '1rem' }} onClick={() => updateQty(cart.findIndex(c => c.menuItemId === item._id), 1)}>+</button>
                       </div>
                     ) : (
-                      <button style={{ padding: '7px 22px', border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-secondary)', color: 'var(--accent)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', transition: 'all 0.2s', boxShadow: 'var(--shadow-sm)' }} onClick={() => handleAddToCartClick(item)}>
+                      <button style={{ padding: '7px 22px', border: '1px solid var(--accent)', borderRadius: 8, background: 'var(--bg-secondary)', color: 'var(--accent)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer', transition: 'all 0.2s', boxShadow: 'var(--shadow-sm)' }} onClick={(e) => handleAddToCartClick(e, item)}>
                         {item.customizations && item.customizations.length > 0 && ci ? 'ADD +' : 'ADD'}
                       </button>
                     )}
@@ -760,11 +949,29 @@ export default function CustomerMenu() {
                   </div>
                   {coupons.length > 0 && (
                     <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 12, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
-                      {coupons.map(c => (
-                        <div key={`rec_${c._id}`} onClick={() => { setPromoCodeInput(c.code); }} style={{ border: '1px dashed #1976d2', background: '#e3f2fd', color: '#1565c0', padding: '4px 8px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                          {c.code}
-                        </div>
-                      ))}
+                      {coupons.map(c => {
+                        const isSelected = promoCodeInput === c.code;
+                        const isActive = !isSelected;
+                        
+                        return (
+                          <div 
+                            key={`rec_${c._id}`} 
+                            onClick={() => { if (isActive) setPromoCodeInput(c.code); }} 
+                            style={{ 
+                              border: `1px dashed ${isActive ? '#1976d2' : '#999'}`, 
+                              background: isActive ? '#e3f2fd' : '#f5f5f5', 
+                              color: isActive ? '#1565c0' : '#888', 
+                              padding: '4px 8px', borderRadius: 6, fontSize: '0.75rem', fontWeight: 800, 
+                              cursor: isActive ? 'pointer' : 'default', 
+                              whiteSpace: 'nowrap',
+                              opacity: isActive ? 1 : 0.6,
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            {c.code}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </>

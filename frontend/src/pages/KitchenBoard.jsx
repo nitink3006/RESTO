@@ -67,6 +67,43 @@ export default function KitchenBoard() {
     }
   };
 
+  const handleDragStart = (e, orderId, currentMemberId) => {
+    e.dataTransfer.setData('orderId', orderId);
+    e.dataTransfer.setData('currentMemberId', currentMemberId);
+    e.currentTarget.style.opacity = '0.4';
+  };
+
+  const handleDragEnd = (e) => {
+    e.currentTarget.style.opacity = '1';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.currentTarget.style.background = 'rgba(255,107,53,0.05)';
+  };
+
+  const handleDragLeave = (e) => {
+    e.currentTarget.style.background = 'var(--bg-secondary)';
+  };
+
+  const handleDrop = async (e, targetMemberId) => {
+    e.preventDefault();
+    e.currentTarget.style.background = 'var(--bg-secondary)';
+    
+    const orderId = e.dataTransfer.getData('orderId');
+    const currentMemberId = e.dataTransfer.getData('currentMemberId');
+    
+    if (currentMemberId === targetMemberId) return;
+
+    const res = await api.reassignOrder(orderId, { kitchenMemberId: targetMemberId });
+    if (res.success) {
+      toast.success('Order reassigned via Drag & Drop!');
+      loadBoard();
+    } else {
+      toast.error(res.message || 'Failed to reassign');
+    }
+  };
+
   const getTimeSince = (date) => {
     const mins = Math.floor((Date.now() - new Date(date).getTime()) / 60000);
     if (mins < 1) return 'Just now';
@@ -254,13 +291,18 @@ export default function KitchenBoard() {
                     </div>
                   </div>
 
-                  {/* Orders List */}
-                  <div style={{
-                    background: 'var(--bg-secondary)', borderRadius: '0 0 14px 14px',
-                    padding: 12, flex: 1, display: 'flex', flexDirection: 'column', gap: 10,
-                    border: '1px solid var(--glass-border)', borderTop: 'none',
-                    minHeight: 160
-                  }}>
+                  {/* Orders List (Drop Zone) */}
+                  <div 
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={(e) => handleDrop(e, col.member._id)}
+                    style={{
+                      background: 'var(--bg-secondary)', borderRadius: '0 0 14px 14px',
+                      padding: 12, flex: 1, display: 'flex', flexDirection: 'column', gap: 10,
+                      border: '1px solid var(--glass-border)', borderTop: 'none',
+                      minHeight: 160, transition: 'background 0.2s'
+                    }}
+                  >
                     {col.orders.length === 0 ? (
                       <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                         <div style={{ fontSize: 28, marginBottom: 8, opacity: 0.5 }}>✨</div>
@@ -270,11 +312,18 @@ export default function KitchenBoard() {
                       col.orders.map(order => {
                         const sc = statusColors[order.status] || statusColors.pending;
                         return (
-                          <div key={order._id} style={{
-                            background: 'var(--bg-tertiary)', borderRadius: 10, padding: 12,
-                            borderLeft: `3px solid ${sc.border}`,
-                            transition: 'all 0.2s ease',
-                          }}>
+                          <div 
+                            key={order._id}
+                            draggable
+                            onDragStart={(e) => handleDragStart(e, order._id, col.member._id)}
+                            onDragEnd={handleDragEnd}
+                            style={{
+                              background: 'var(--bg-tertiary)', borderRadius: 10, padding: 12,
+                              borderLeft: `3px solid ${sc.border}`,
+                              transition: 'all 0.2s ease', cursor: 'grab',
+                              boxShadow: 'var(--shadow-sm)'
+                            }}
+                          >
                             {/* Order header */}
                             <div className="flex-between" style={{ marginBottom: 6 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -295,7 +344,11 @@ export default function KitchenBoard() {
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 6, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                               {order.tableId && <span>🪑 T-{order.tableId.tableNumber || '?'}</span>}
                               {order.customerInfo?.name && <span>👤 {order.customerInfo.name}</span>}
-                              {order.createdBy && <span style={{ color: '#ff6b35', fontWeight: 600 }}>💁‍♂️ {order.createdBy.name}</span>}
+                              {(order.tableId?.assignedWaiter || order.createdBy) && (
+                                <span style={{ color: '#ff6b35', fontWeight: 600 }}>
+                                  💁‍♂️ {order.tableId?.assignedWaiter?.name || order.createdBy?.name}
+                                </span>
+                              )}
                             </div>
 
                             {/* Items */}

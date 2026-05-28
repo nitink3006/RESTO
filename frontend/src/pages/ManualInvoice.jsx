@@ -220,7 +220,8 @@ export default function ManualInvoice() {
 
           <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: 10 }}>
             <div className="flex-between" style={{ marginBottom: 2, fontSize: '0.8rem' }}><span>Subtotal</span><span>₹{subtotal.toFixed(0)}</span></div>
-            <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>Tax ({taxRate}%)</span><span>₹{taxAmount.toFixed(0)}</span></div>
+            <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>CGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>
+            <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>SGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>
             <div className="flex-between" style={{ fontWeight: 800, fontSize: '1rem', marginBottom: 12 }}><span>Total</span><span style={{ color: 'var(--accent)' }}>₹{total.toFixed(0)}</span></div>
             <button className="btn btn-primary" style={{ width: '100%', padding: '10px 0', fontSize: '0.85rem', borderRadius: 10 }} onClick={handleGenerate} disabled={loading || items.length === 0}>
               {loading ? 'Wait...' : <><HiOutlinePrinter style={{ fontSize: '0.9rem' }} /> Generate & Print</>}

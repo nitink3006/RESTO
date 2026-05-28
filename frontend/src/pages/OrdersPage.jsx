@@ -113,9 +113,9 @@ export default function OrdersPage() {
                     👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
                   </span>
                 )}
-                {order.createdBy && (
+                {(order.tableId?.assignedWaiter || order.createdBy) && (
                   <span className="badge" style={{ background: 'var(--accent-glow)', color: 'var(--accent)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
-                    💁‍♂️ {order.createdBy.name?.split(' ')[0]}
+                    💁‍♂️ {order.tableId?.assignedWaiter?.name?.split(' ')[0] || order.createdBy?.name?.split(' ')[0]}
                   </span>
                 )}
               </div>
@@ -175,7 +175,7 @@ export default function OrdersPage() {
                 {selectedOrder.customerId?.phone && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>PHONE</span><br/><span>{selectedOrder.customerId.phone}</span></div>}
                 {selectedOrder.tableId && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>TABLE</span><br/><span style={{ fontWeight: 600 }}>T-{selectedOrder.tableId.tableNumber || selectedOrder.tableId}</span></div>}
                 {selectedOrder.assignedTo && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>KITCHEN</span><br/><span style={{ fontWeight: 600, color: 'var(--accent)' }}>👨‍🍳 {selectedOrder.assignedTo.name}</span></div>}
-                {selectedOrder.createdBy && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>WAITER</span><br/><span style={{ fontWeight: 600, color: '#ff6b35' }}>💁‍♂️ {selectedOrder.createdBy.name}</span></div>}
+                {(selectedOrder.tableId?.assignedWaiter || selectedOrder.createdBy) && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>WAITER</span><br/><span style={{ fontWeight: 600, color: '#ff6b35' }}>💁‍♂️ {selectedOrder.tableId?.assignedWaiter?.name || selectedOrder.createdBy?.name}</span></div>}
               </div>
             </div>
 
@@ -199,7 +199,8 @@ export default function OrdersPage() {
             {/* Totals */}
             <div style={{ padding: 16, background: 'var(--bg-tertiary)', borderRadius: 12, marginBottom: 16 }}>
               <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Subtotal</span><span>₹{selectedOrder.subtotal?.toFixed(0)}</span></div>
-              <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Tax</span><span>₹{selectedOrder.taxAmount?.toFixed(0)}</span></div>
+              <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>CGST</span><span>₹{(selectedOrder.taxAmount / 2).toFixed(2)}</span></div>
+              <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>SGST</span><span>₹{(selectedOrder.taxAmount / 2).toFixed(2)}</span></div>
               {selectedOrder.serviceCharge > 0 && <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Service</span><span>₹{selectedOrder.serviceCharge?.toFixed(0)}</span></div>}
               <div className="flex-between" style={{ paddingTop: 8, borderTop: '1px solid var(--glass-border)', fontWeight: 700, fontSize: '1.1rem' }}><span>Total</span><span>₹{selectedOrder.total?.toFixed(0)}</span></div>
             </div>
@@ -259,7 +260,8 @@ export default function OrdersPage() {
                       text += `• ${item.name} x${item.quantity} - ₹${item.price * item.quantity}\n`;
                     });
                     text += `\nSubtotal: ₹${selectedOrder.subtotal?.toFixed(2)}`;
-                    text += `\nTax: ₹${selectedOrder.taxAmount?.toFixed(2)}`;
+                    text += `\nCGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
+                    text += `\nSGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
                     text += `\n*Total: ₹${selectedOrder.total?.toFixed(2)}*\n\nThank you for visiting!`;
 
                     const encodedText = encodeURIComponent(text);

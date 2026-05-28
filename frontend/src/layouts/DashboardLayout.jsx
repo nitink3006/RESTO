@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
-import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup } from 'react-icons/hi';
+import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 
@@ -17,6 +17,21 @@ export default function DashboardLayout() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showBranchDropdown, setShowBranchDropdown] = useState(false);
+  
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  });
+
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem('theme', 'light');
+    }
+  }, [isDarkMode]);
 
   const { socket } = useSocket();
 
@@ -44,6 +59,13 @@ export default function DashboardLayout() {
         if (!['kitchen', 'waiter'].includes(user?.role)) {
           // Backward compatibility for socket events before Notification model
           toast.success(`New Order Received! #${data?.orderNumber || ''}`, { icon: '🔔' });
+        }
+        
+        // Play Audio Notification (Ding)
+        if (['kitchen', 'owner', 'manager'].includes(user?.role)) {
+          const audio = new Audio('https://actions.google.com/sounds/v1/alarms/dinner_bell_triangle.ogg');
+          audio.volume = 0.6;
+          audio.play().catch(err => console.log('Autoplay blocked:', err));
         }
       };
 
@@ -194,33 +216,81 @@ export default function DashboardLayout() {
               {sidebarOpen ? <HiOutlineX /> : <HiOutlineMenuAlt2 />}
             </button>
             
-            {/* Branch Switcher UI */}
+            {/* Custom Branch Switcher UI */}
             {user?.role === 'owner' ? (
               <div style={{ position: 'relative' }}>
-                <select 
-                  className="input-field" 
-                  style={{ paddingRight: 32, paddingLeft: 36, background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)', fontWeight: 600, height: 40, borderRadius: 12, appearance: 'none', cursor: 'pointer', maxWidth: 250, textOverflow: 'ellipsis' }}
-                  value={activeBranch?._id || ''}
-                  onChange={(e) => {
-                    if (e.target.value === 'add_new') {
-                      navigate('/settings');
-                      // Wait for navigation then set hash or state
-                      setTimeout(() => window.dispatchEvent(new CustomEvent('open-branches')), 100);
-                    } else {
-                      switchBranch(e.target.value);
-                    }
+                <button 
+                  onClick={() => setShowBranchDropdown(!showBranchDropdown)}
+                  style={{ 
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '8px 16px', paddingRight: 12,
+                    background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', 
+                    color: 'var(--text-primary)', fontWeight: 600, height: 40, borderRadius: 12, 
+                    cursor: 'pointer', maxWidth: 280, transition: 'all 0.2s',
+                    boxShadow: 'var(--shadow-sm)'
                   }}
                 >
-                  {branches?.map(b => (
-                    <option key={b._id} value={b._id}>
-                      {b.isHQ ? '🏢 HQ: ' : '📍 '}{b.name}
-                    </option>
-                  ))}
-                  <option value="add_new" style={{ fontWeight: 700, color: 'var(--accent)' }}>➕ Add New Branch</option>
-                </select>
-                <div style={{ position: 'absolute', left: 12, top: 10, color: 'var(--text-muted)', pointerEvents: 'none' }}>
-                  {activeBranch?.isHQ ? <HiOutlineOfficeBuilding size={18} /> : <HiOutlineLocationMarker size={18} />}
-                </div>
+                  <div style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+                    {activeBranch?.isHQ ? <HiOutlineOfficeBuilding size={18} /> : <HiOutlineLocationMarker size={18} />}
+                  </div>
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {activeBranch ? (activeBranch.isHQ ? `HQ: ${activeBranch.name}` : activeBranch.name) : 'Select Branch'}
+                  </span>
+                  <HiOutlineChevronDown size={16} style={{ marginLeft: 'auto', color: 'var(--text-muted)' }} />
+                </button>
+
+                {showBranchDropdown && (
+                  <>
+                    <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowBranchDropdown(false)} />
+                    <div style={{ 
+                      position: 'absolute', top: 48, left: 0, width: 280, 
+                      background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', 
+                      borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.5)', 
+                      zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', 
+                      maxHeight: '60vh' 
+                    }}>
+                      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--glass-border)', background: 'var(--bg-secondary)' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Your Branches</span>
+                      </div>
+                      <div style={{ overflowY: 'auto', padding: '8px 0' }}>
+                        {branches?.map(b => (
+                          <button 
+                            key={b._id} 
+                            onClick={() => { switchBranch(b._id); setShowBranchDropdown(false); }}
+                            style={{ 
+                              display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+                              padding: '12px 16px', background: activeBranch?._id === b._id ? 'var(--accent-glow)' : 'transparent', 
+                              border: 'none', cursor: 'pointer', textAlign: 'left',
+                              color: activeBranch?._id === b._id ? 'var(--accent)' : 'var(--text-primary)',
+                              borderLeft: `3px solid ${activeBranch?._id === b._id ? 'var(--accent)' : 'transparent'}`,
+                              transition: 'background 0.2s'
+                            }}
+                          >
+                            {b.isHQ ? <HiOutlineOfficeBuilding size={18} /> : <HiOutlineLocationMarker size={18} />}
+                            <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{b.isHQ ? 'HQ: ' : ''}{b.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div style={{ padding: '8px', borderTop: '1px solid var(--glass-border)', background: 'var(--bg-secondary)' }}>
+                        <button 
+                          onClick={() => {
+                            setShowBranchDropdown(false);
+                            navigate('/settings');
+                            setTimeout(() => window.dispatchEvent(new CustomEvent('open-branches')), 100);
+                          }}
+                          style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
+                            padding: '10px', background: 'transparent', border: '1px dashed var(--accent)',
+                            borderRadius: 8, color: 'var(--accent)', fontWeight: 700, cursor: 'pointer',
+                            fontSize: '0.85rem'
+                          }}
+                        >
+                          <HiOutlinePlus size={16} /> Add New Branch
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               user?.role !== 'superadmin' && (
@@ -233,6 +303,9 @@ export default function DashboardLayout() {
             
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative' }}>
+            <button className="btn-icon btn-ghost" onClick={() => setIsDarkMode(!isDarkMode)} title="Toggle Dark Mode">
+              {isDarkMode ? <HiOutlineSun size={20} /> : <HiOutlineMoon size={20} />}
+            </button>
             <button className="btn-icon btn-ghost" style={{ position: 'relative' }} onClick={() => setShowNotifications(!showNotifications)}>
               <HiOutlineBell size={20} />
               {unreadCount > 0 && (
@@ -245,8 +318,8 @@ export default function DashboardLayout() {
             {showNotifications && (
               <>
                 <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowNotifications(false)} />
-                <div style={{ position: 'absolute', top: 48, right: 0, width: 320, background: 'var(--bg-secondary)', border: '1px solid var(--glass-border-dark)', borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.5)', zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '80vh' }}>
-                  <div style={{ padding: '16px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--glass-bg)' }}>
+                <div style={{ position: 'absolute', top: 48, right: 0, width: 320, background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.5)', zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '80vh' }}>
+                  <div style={{ padding: '16px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-elevated)' }}>
                     <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Notifications</h3>
                     {unreadCount > 0 && (
                       <button style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }} onClick={handleMarkAllRead}>
