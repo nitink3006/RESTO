@@ -36,6 +36,7 @@ export default function DashboardLayout() {
   const { socket } = useSocket();
 
   const loadNotifications = async () => {
+    if (user?.role === 'superadmin') return;
     if (!activeBranch?._id) return;
     const res = await api.getNotifications(activeBranch._id);
     if (res.success) {
@@ -49,14 +50,14 @@ export default function DashboardLayout() {
   useEffect(() => {
     if (socket) {
       const handleNotification = (data) => {
-        if (!data.targetRoles.includes(user?.role) && !['superadmin', 'owner'].includes(user?.role)) return;
+        if (!data.targetRoles.includes(user?.role) && user?.role !== 'owner') return;
         setNotifications(prev => [data, ...prev]);
         setUnreadCount(prev => prev + 1);
         toast(data.message, { icon: data.type === 'order' ? '🍽️' : data.type === 'payment' ? '💳' : '🔔' });
       };
 
       const handleNewOrder = (data) => {
-        if (!['kitchen', 'waiter'].includes(user?.role)) {
+        if (!['kitchen', 'waiter', 'superadmin'].includes(user?.role)) {
           // Backward compatibility for socket events before Notification model
           toast.success(`New Order Received! #${data?.orderNumber || ''}`, { icon: '🔔' });
         }
@@ -70,7 +71,7 @@ export default function DashboardLayout() {
       };
 
       const handleOrderUpdate = (data) => {
-        if (data?.status === 'ready' && !['kitchen'].includes(user?.role)) {
+        if (data?.status === 'ready' && !['kitchen', 'superadmin'].includes(user?.role)) {
           toast.success(`Order #${data?.orderNumber || ''} is Ready!`, { icon: '✅' });
         }
       };
