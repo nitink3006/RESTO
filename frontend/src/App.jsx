@@ -21,6 +21,7 @@ import Analytics from './pages/Analytics';
 import ManualInvoice from './pages/ManualInvoice';
 import KitchenBoard from './pages/KitchenBoard';
 import { SpeedInsights } from '@vercel/speed-insights/react';
+import { Analytics as VercelAnalytics } from '@vercel/analytics/react';
 import './index.css';
 
 function ProtectedRoute({ children }) {
@@ -76,6 +77,7 @@ export default function App() {
             <AppRoutes />
             <Toaster position="top-right" toastOptions={{ className: 'toast-custom', duration: 3000 }} />
             <SpeedInsights />
+            <VercelAnalytics />
           </SocketProvider>
         </BranchProvider>
       </AuthProvider>
