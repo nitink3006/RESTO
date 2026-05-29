@@ -119,33 +119,7 @@ export default function TableManagement() {
     }
   };
   
-  if (loading) return (
-    <div className="animate-fadeIn">
-      {/* Header Skeleton */}
-      <div className="skeleton" style={{ height: 36, width: 250, marginBottom: 8 }}></div>
-      <div className="skeleton" style={{ height: 18, width: 350, marginBottom: 32 }}></div>
-      
-      {/* Stat Cards Skeleton */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
-        {[1,2,3,4].map(i => <div key={i} className="skeleton" style={{ height: 80, borderRadius: 16 }}></div>)}
-      </div>
-
-      {/* Tables Grid Skeleton */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 24 }}>
-        {[1,2,3,4,5,6,7,8].map(i => (
-          <div key={i} className="glass-card" style={{ padding: 20, height: 160, display: 'flex', flexDirection: 'column' }}>
-            <div className="flex-between" style={{ marginBottom: 16 }}>
-              <div className="skeleton" style={{ height: 28, width: 70, borderRadius: 8 }}></div>
-              <div className="skeleton" style={{ height: 24, width: 60, borderRadius: 12 }}></div>
-            </div>
-            <div className="skeleton" style={{ height: 16, width: 100, marginBottom: 8 }}></div>
-            <div className="skeleton" style={{ height: 16, width: 140, marginBottom: 'auto' }}></div>
-            <div className="skeleton" style={{ height: 32, width: '100%', marginTop: 16, borderRadius: 8 }}></div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
 
   const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };
   tables.forEach(t => { if (counts[t.status] !== undefined) counts[t.status]++; });
