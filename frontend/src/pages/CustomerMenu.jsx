@@ -130,6 +130,31 @@ export default function CustomerMenu() {
           }
         }
       }
+      
+      if (res.data?.settings?.themeColor) {
+        document.documentElement.style.setProperty('--accent', res.data.settings.themeColor);
+        document.documentElement.style.setProperty('--accent-glow', `${res.data.settings.themeColor}20`);
+        document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${res.data.settings.themeColor}, ${res.data.settings.themeColor}cc)`);
+      }
+
+      if (res.data?.settings?.fontFamily) {
+        document.documentElement.style.setProperty('--font-body', res.data.settings.fontFamily);
+        document.documentElement.style.setProperty('--font-heading', res.data.settings.fontFamily);
+      }
+
+      // Dynamic Title & Favicon (Whitelabeling)
+      if (res.data?.name) {
+        document.title = `${res.data.name} | Menu`;
+      }
+      if (res.data?.logo) {
+        let link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.href = res.data.logo.startsWith('http') ? res.data.logo : `${import.meta.env.VITE_BACKEND_URL}${res.data.logo}`;
+      }
     } catch (e) { toast.error('Restaurant not found'); }
     setLoading(false);
   };
@@ -601,7 +626,11 @@ export default function CustomerMenu() {
   if (view === 'welcome') return (
     <div style={S.page}><Toaster />
       <div style={{ ...S.card, textAlign: 'center' }}>
-        <div style={{ width: 64, height: 64, borderRadius: 16, background: 'linear-gradient(135deg, #ff6b35, #ff8c5a)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.8rem', fontWeight: 800, color: '#fff', margin: '0 auto 16px' }}>{restaurant.name?.charAt(0)}</div>
+        {restaurant.logo ? (
+          <img src={restaurant.logo.startsWith('http') ? restaurant.logo : `${import.meta.env.VITE_BACKEND_URL}${restaurant.logo}`} alt="Logo" style={{ width: 80, height: 80, borderRadius: 16, objectFit: 'contain', background: '#fff', padding: 4, margin: '0 auto 16px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
+        ) : (
+          <div style={{ width: 64, height: 64, borderRadius: 16, background: 'var(--accent-gradient, linear-gradient(135deg, #ff6b35, #ff8c5a))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.8rem', fontWeight: 800, color: '#fff', margin: '0 auto 16px' }}>{restaurant.name?.charAt(0)}</div>
+        )}
         <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1a1a2e', marginBottom: 4 }}>{restaurant.name}</h1>
         <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: 24 }}>{restaurant.description || 'Welcome!'}</p>
         <div style={S.fg}><label style={S.label}>Your Name</label><input style={S.input} placeholder="Enter your name" value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} /></div>
@@ -675,7 +704,11 @@ export default function CustomerMenu() {
       {/* Header */}
       <div style={{ padding: '12px 16px', background: 'var(--glass-bg)', backdropFilter: 'blur(20px)', borderBottom: '1px solid var(--glass-border-dark)', position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--accent-gradient)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', fontWeight: 800, color: '#fff', flexShrink: 0 }}>{restaurant.name?.charAt(0)}</div>
+          {restaurant.logo ? (
+            <img src={restaurant.logo.startsWith('http') ? restaurant.logo : `${import.meta.env.VITE_BACKEND_URL}${restaurant.logo}`} alt="Logo" style={{ width: 36, height: 36, borderRadius: 10, objectFit: 'contain', background: '#fff', padding: 2, flexShrink: 0 }} />
+          ) : (
+            <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--accent-gradient, linear-gradient(135deg, #ff6b35, #ff8c5a))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem', fontWeight: 800, color: '#fff', flexShrink: 0 }}>{restaurant.name?.charAt(0)}</div>
+          )}
           <div>
             <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
               {restaurant.name}

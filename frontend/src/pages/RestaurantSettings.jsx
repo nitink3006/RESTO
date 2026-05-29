@@ -58,6 +58,8 @@ export default function RestaurantSettings() {
         'settings.enableTakeaway': activeBranch.settings?.enableTakeaway ?? true,
         'settings.enableDelivery': activeBranch.settings?.enableDelivery ?? false,
         'settings.enableLoyalty': activeBranch.settings?.enableLoyalty ?? false,
+        'settings.themeColor': activeBranch.settings?.themeColor || '#ff6b35',
+        'settings.fontFamily': activeBranch.settings?.fontFamily || 'Inter, sans-serif',
       });
       setQrUrl(activeBranch.qrCodeUrl || '');
       setMenuUrl(`${window.location.origin}/menu/${activeBranch.slug}`);
@@ -79,6 +81,8 @@ export default function RestaurantSettings() {
         enableTakeaway: form['settings.enableTakeaway'],
         enableDelivery: form['settings.enableDelivery'],
         enableLoyalty: form['settings.enableLoyalty'],
+        themeColor: form['settings.themeColor'],
+        fontFamily: form['settings.fontFamily'],
       }
     };
     const res = await api.updateRestaurant(activeBranch._id, data);
@@ -159,27 +163,77 @@ export default function RestaurantSettings() {
             <div className="input-group"><label>Custom URL Slug (e.g. my-restaurant)</label><input className="input" value={form.slug} onChange={e => setForm({...form, slug: e.target.value})} placeholder="my-restaurant-name" /></div>
             <div className="input-group"><label>Phone</label><input className="input" value={form['contact.phone']} onChange={e => setForm({...form, 'contact.phone': e.target.value})} /></div>
             
-            <div className="input-group" style={{ gridColumn: 'span 2' }}>
-              <label>Restaurant Logo (Displayed in QR Code center)</label>
-              <div style={{ display: 'flex', gap: 16, alignItems: 'center', background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12 }}>
-                {form.logo ? (
-                  <img src={form.logo.startsWith('http') ? form.logo : `${import.meta.env.VITE_BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--glass-border)' }} />
-                ) : (
-                  <div style={{ width: 60, height: 60, borderRadius: 8, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--text-muted)' }}>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No Logo</span>
-                  </div>
-                )}
-                <div style={{ flex: 1 }}>
-                  <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} id="logo-upload" />
-                  <label htmlFor="logo-upload" className="btn btn-secondary btn-sm" style={{ display: 'inline-block', cursor: 'pointer', marginBottom: 8 }}>
-                    📸 Upload Logo Image
-                  </label>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>* Recommended dimensions: <b>200x200px (Square)</b>. Transparent PNG works best.</p>
-                </div>
+            <div className="input-group" style={{ gridColumn: 'span 2', marginTop: 24, borderTop: '1px solid var(--glass-border-dark)', paddingTop: 24 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+                <h4 style={{ fontWeight: 800, margin: 0 }}>🎨 Premium Whitelabeling</h4>
+                {currentPlan !== 'enterprise' && <span className="badge badge-warning" style={{ fontSize: '0.7rem' }}>ENTERPRISE ONLY</span>}
               </div>
+              
+              {currentPlan === 'enterprise' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
+                  <div className="input-group">
+                    <label>Restaurant Logo (Displayed in QR Code center, Sidebar, and Tabs)</label>
+                    <div style={{ display: 'flex', gap: 16, alignItems: 'center', background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12 }}>
+                      {form.logo ? (
+                        <img src={form.logo.startsWith('http') ? form.logo : `${import.meta.env.VITE_BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--glass-border)' }} />
+                      ) : (
+                        <div style={{ width: 60, height: 60, borderRadius: 8, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--text-muted)' }}>
+                          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No Logo</span>
+                        </div>
+                      )}
+                      <div style={{ flex: 1 }}>
+                        <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} id="logo-upload" />
+                        <label htmlFor="logo-upload" className="btn btn-secondary btn-sm" style={{ display: 'inline-block', cursor: 'pointer', marginBottom: 8 }}>
+                          📸 Upload Logo Image
+                        </label>
+                        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>* Recommended dimensions: <b>200x200px (Square)</b>. Transparent PNG works best.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="input-group">
+                    <label>Brand Theme Color</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <input type="color" value={form['settings.themeColor']} onChange={e => setForm({...form, 'settings.themeColor': e.target.value})} style={{ width: 50, height: 50, border: 'none', borderRadius: 8, cursor: 'pointer', padding: 0, background: 'transparent' }} />
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 16 }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0, flex: 1 }}>This color will be applied across the admin portal and customer menu to match your brand identity.</p>
+                        <button 
+                          className="btn btn-secondary btn-sm" 
+                          onClick={() => setForm({...form, 'settings.themeColor': '#ff6b35'})}
+                          style={{ whiteSpace: 'nowrap' }}
+                        >
+                          🔄 Reset
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="input-group">
+                    <label>Typography (App Font)</label>
+                    <select className="input" value={form['settings.fontFamily']} onChange={e => setForm({...form, 'settings.fontFamily': e.target.value})}>
+                      <option value="Inter, sans-serif">Modern (Inter)</option>
+                      <option value="'Playfair Display', serif">Classic & Elegant (Playfair Display)</option>
+                      <option value="'Outfit', sans-serif">Playful (Outfit)</option>
+                      <option value="'Roboto', sans-serif">Clean & Minimal (Roboto)</option>
+                    </select>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>Select the primary font family for your customer menu and admin portal.</p>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ background: 'var(--bg-tertiary)', padding: 30, borderRadius: 12, textAlign: 'center', border: '1px solid var(--glass-border-dark)', position: 'relative', overflow: 'hidden' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>👑</div>
+                  <h4 style={{ fontWeight: 800, marginBottom: 8 }}>Unlock Custom Branding</h4>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', maxWidth: 400, margin: '0 auto 20px' }}>
+                    Upload your own logo, change the app theme color, and dynamically rebrand the entire portal and customer menu.
+                  </p>
+                  <button className="btn btn-primary" onClick={() => setActiveTab('billing')} style={{ background: 'var(--accent-gradient)' }}>
+                    Upgrade to Enterprise
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="input-group" style={{ gridColumn: 'span 2' }}><label>Description</label><textarea className="input textarea" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
+            <div className="input-group" style={{ gridColumn: 'span 2', marginTop: 24, borderTop: '1px solid var(--glass-border-dark)', paddingTop: 24 }}><label>Description</label><textarea className="input textarea" value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
             <div className="input-group"><label>Street Address</label><input className="input" value={form['address.street']} onChange={e => setForm({...form, 'address.street': e.target.value})} /></div>
             <div className="input-group"><label>City</label><input className="input" value={form['address.city']} onChange={e => setForm({...form, 'address.city': e.target.value})} /></div>
             <div className="input-group"><label>State</label><input className="input" value={form['address.state']} onChange={e => setForm({...form, 'address.state': e.target.value})} /></div>

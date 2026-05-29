@@ -105,11 +105,11 @@ export default function Dashboard() {
       <div className="grid-2" style={{ marginBottom: 32 }}>
         {/* Revenue Chart */}
         <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 20 }}>📊 Last 7 Days Revenue</h3>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 160 }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 10 }}>📊 Last 7 Days Revenue</h3>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 180, paddingTop: 10 }}>
             {(safeStats.last7Days || []).map((d, i) => {
               const max = Math.max(...(safeStats.last7Days || []).map(x => x.revenue), 1);
-              const h = (d.revenue / max) * 140;
+              const h = (d.revenue / max) * 120; // Reduced from 140 to leave room for labels
               return (
                 <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>₹{d.revenue >= 1000 ? (d.revenue/1000).toFixed(1)+'k' : Math.round(d.revenue)}</span>

@@ -48,6 +48,33 @@ export default function DashboardLayout() {
   useEffect(() => { loadNotifications(); }, [activeBranch]);
 
   useEffect(() => {
+    if (activeBranch) {
+      if (activeBranch.settings?.themeColor) {
+        document.documentElement.style.setProperty('--accent', activeBranch.settings.themeColor);
+        document.documentElement.style.setProperty('--accent-glow', `${activeBranch.settings.themeColor}20`);
+        document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${activeBranch.settings.themeColor}, ${activeBranch.settings.themeColor}cc)`);
+      }
+      
+      if (activeBranch.settings?.fontFamily) {
+        document.documentElement.style.setProperty('--font-body', activeBranch.settings.fontFamily);
+        document.documentElement.style.setProperty('--font-heading', activeBranch.settings.fontFamily);
+      }
+      
+      // Dynamic Title & Favicon (Whitelabeling)
+      document.title = `${activeBranch.name || 'Dashboard'} | Admin`;
+      if (activeBranch.logo) {
+        let link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.href = activeBranch.logo.startsWith('http') ? activeBranch.logo : `${import.meta.env.VITE_BACKEND_URL}${activeBranch.logo}`;
+      }
+    }
+  }, [activeBranch]);
+
+  useEffect(() => {
     if (socket) {
       const handleNotification = (data) => {
         if (!data.targetRoles.includes(user?.role) && user?.role !== 'owner') return;
@@ -170,7 +197,16 @@ export default function DashboardLayout() {
       
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <div className="sidebar-logo">R</div>
+          {activeBranch?.logo || restaurant?.logo ? (
+            <img 
+              src={(activeBranch?.logo || restaurant?.logo).startsWith('http') ? (activeBranch?.logo || restaurant?.logo) : `${import.meta.env.VITE_BACKEND_URL}${activeBranch?.logo || restaurant?.logo}`} 
+              alt="Logo" 
+              className="sidebar-logo-img" 
+              style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2 }} 
+            />
+          ) : (
+            <div className="sidebar-logo">{activeBranch?.name?.charAt(0) || restaurant?.name?.charAt(0) || 'R'}</div>
+          )}
           <div>
             <div className="sidebar-brand">{activeBranch?.name || restaurant?.name || 'RestoOS'}</div>
             <div className="sidebar-sub">{user?.role?.toUpperCase()}</div>
