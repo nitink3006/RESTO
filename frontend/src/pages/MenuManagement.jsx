@@ -132,20 +132,22 @@ export default function MenuManagement() {
           <h1 className="page-title">Menu Management</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{categories.length} categories • {items.length} items</p>
         </div>
-        <div className="flex gap-2">
-          <button className="btn btn-secondary" onClick={() => { setEditData(null); setShowModal('category'); }}>
-            <HiOutlinePlus /> Category
-          </button>
-          <button className="btn btn-secondary" onClick={() => { setEditData(null); setShowModal('coupon'); }}>
-            🎟️ Coupon
-          </button>
-          <button className="btn btn-primary" onClick={() => { setEditData(null); setShowModal('combo'); }}>
-            <HiOutlineSparkles /> Combo
-          </button>
-          <button className="btn btn-primary" onClick={() => { setEditData(null); setShowModal('item'); }}>
-            <HiOutlinePlus /> Add Item
-          </button>
-        </div>
+        {['owner', 'manager'].includes(user?.role) && (
+          <div className="flex gap-2">
+            <button className="btn btn-secondary" onClick={() => { setEditData(null); setShowModal('category'); }}>
+              <HiOutlinePlus /> Category
+            </button>
+            <button className="btn btn-secondary" onClick={() => { setEditData(null); setShowModal('coupon'); }}>
+              🎟️ Coupon
+            </button>
+            <button className="btn btn-primary" onClick={() => { setEditData(null); setShowModal('combo'); }}>
+              <HiOutlineSparkles /> Combo
+            </button>
+            <button className="btn btn-primary" onClick={() => { setEditData(null); setShowModal('item'); }}>
+              <HiOutlinePlus /> Add Item
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -200,23 +202,27 @@ export default function MenuManagement() {
                             <h4 style={{ fontSize: '0.95rem', fontWeight: 700 }}>{item.name}</h4>
                           </div>
                           <div className="flex gap-1">
-                            {!isBranch && (
+                            {['owner', 'manager'].includes(user?.role) && (
                               <>
-                                <button className="btn-icon btn-ghost sm" onClick={() => handleToggleMealOfDay(item._id)} title={item.isMealOfDay ? 'Remove Special' : 'Set as Special'} style={{ color: item.isMealOfDay ? '#f59e0b' : undefined }}>
-                                  <HiOutlineStar size={16} />
+                                {!isBranch && (
+                                  <>
+                                    <button className="btn-icon btn-ghost sm" onClick={() => handleToggleMealOfDay(item._id)} title={item.isMealOfDay ? 'Remove Special' : 'Set as Special'} style={{ color: item.isMealOfDay ? '#f59e0b' : undefined }}>
+                                      <HiOutlineStar size={16} />
+                                    </button>
+                                    <button className="btn-icon btn-ghost sm" onClick={() => handleToggle(item._id)} title={item.isAvailable ? 'Hide' : 'Show'}>
+                                      {item.isAvailable ? <HiOutlineEye size={16} /> : <HiOutlineEyeOff size={16} />}
+                                    </button>
+                                  </>
+                                )}
+                                <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(item); setShowModal('item'); }} title={isBranch ? "Branch Overrides" : "Edit Item"}>
+                                  <HiOutlinePencil size={16} />
                                 </button>
-                                <button className="btn-icon btn-ghost sm" onClick={() => handleToggle(item._id)} title={item.isAvailable ? 'Hide' : 'Show'}>
-                                  {item.isAvailable ? <HiOutlineEye size={16} /> : <HiOutlineEyeOff size={16} />}
-                                </button>
+                                {!isBranch && (
+                                  <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteItem(item._id)} style={{ color: 'var(--danger)' }}>
+                                    <HiOutlineTrash size={16} />
+                                  </button>
+                                )}
                               </>
-                            )}
-                            <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(item); setShowModal('item'); }} title={isBranch ? "Branch Overrides" : "Edit Item"}>
-                              <HiOutlinePencil size={16} />
-                            </button>
-                            {!isBranch && (
-                              <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteItem(item._id)} style={{ color: 'var(--danger)' }}>
-                                <HiOutlineTrash size={16} />
-                              </button>
                             )}
                           </div>
                         </div>
@@ -270,8 +276,12 @@ export default function MenuManagement() {
                     <h4 style={{ fontWeight: 700 }}>{combo.name}</h4>
                   </div>
                   <div className="flex gap-1">
-                    <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(combo); setShowModal('combo'); }}><HiOutlinePencil size={16} /></button>
-                    <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteCombo(combo._id)} style={{ color: 'var(--danger)' }}><HiOutlineTrash size={16} /></button>
+                    {['owner', 'manager'].includes(user?.role) && (
+                      <>
+                        <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(combo); setShowModal('combo'); }}><HiOutlinePencil size={16} /></button>
+                        <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteCombo(combo._id)} style={{ color: 'var(--danger)' }}><HiOutlineTrash size={16} /></button>
+                      </>
+                    )}
                   </div>
                 </div>
                 {combo.description && <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 8 }}>{combo.description}</p>}
@@ -295,7 +305,7 @@ export default function MenuManagement() {
             <div key={cat._id} className="glass-card" style={{ padding: 20 }}>
               <div className="flex-between">
                 <h4 style={{ fontWeight: 600 }}>{cat.name}</h4>
-                {!isBranch && (
+                {!isBranch && ['owner', 'manager'].includes(user?.role) && (
                   <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(cat); setShowModal('category'); }}>
                     <HiOutlinePencil size={16} />
                   </button>
@@ -327,8 +337,12 @@ export default function MenuManagement() {
                   {coupon.code}
                 </div>
                 <div className="flex gap-1">
-                  <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(coupon); setShowModal('coupon'); }}><HiOutlinePencil size={16} /></button>
-                  <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteCoupon(coupon._id)} style={{ color: 'var(--danger)' }}><HiOutlineTrash size={16} /></button>
+                  {['owner', 'manager'].includes(user?.role) && (
+                    <>
+                      <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(coupon); setShowModal('coupon'); }}><HiOutlinePencil size={16} /></button>
+                      <button className="btn-icon btn-ghost sm" onClick={() => handleDeleteCoupon(coupon._id)} style={{ color: 'var(--danger)' }}><HiOutlineTrash size={16} /></button>
+                    </>
+                  )}
                 </div>
               </div>
               <div style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: 8, color: 'var(--text-primary)' }}>

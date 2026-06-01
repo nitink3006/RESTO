@@ -1,7 +1,7 @@
 export const generateBillHTML = (order, restaurant) => {
   const isDineIn = order.orderType === 'dine-in' || !!order.tableId;
-  const tokenNo = String(order.orderNumber || '000').slice(-3);
-  const billNo = String(order.orderNumber || '000').slice(-5);
+  const tokenNo = order.orderNumber || order._id?.slice(-5) || '000';
+  const billNo = order.orderNumber || order._id?.slice(-5) || '000';
   
   const items = order.items?.map(i => {
     const price = Number(i.price) || 0;

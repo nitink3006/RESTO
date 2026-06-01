@@ -136,7 +136,11 @@ export default function TableManagement() {
             <span style={{ color: '#ff1744' }}>●</span> {counts.maintenance} Maintenance
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowModal(true)}><HiOutlinePlus /> Add Table</button>
+        {user?.role !== 'waiter' && (
+          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+            <HiOutlinePlus /> Add Table
+          </button>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
@@ -195,16 +199,16 @@ export default function TableManagement() {
                 )}
                 
                 {/* Always show assigned staff at the bottom of the card */}
-                {(order?.assignedTo || order?.createdBy || table.assignedWaiter) && (
+                {(order?.assignedTo || table.assignedWaiter) && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 }}>
                     {order?.assignedTo && (
                       <div style={{ fontSize: '0.65rem', color: 'var(--info)', fontWeight: 700, background: 'var(--info-bg)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
                         👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
                       </div>
                     )}
-                    {(order?.createdBy || table.assignedWaiter) && (
+                    {table.assignedWaiter && (
                       <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 700, background: 'var(--accent-glow)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        💁‍♂️ {(order?.createdBy?.name || table.assignedWaiter?.name || order?.createdBy || table.assignedWaiter)?.split(' ')[0]}
+                        💁‍♂️ {(table.assignedWaiter?.name || table.assignedWaiter)?.split(' ')[0]}
                       </div>
                     )}
                   </div>
@@ -306,7 +310,7 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
             <select 
               className="select" 
               style={{ padding: '6px 12px', borderRadius: 8, background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)', fontSize: '0.8rem', minWidth: 180 }}
-              value={table.assignedWaiter?._id || table.assignedWaiter || order?.createdBy?._id || order?.createdBy || ''}
+              value={table.assignedWaiter?._id || table.assignedWaiter || ''}
               onChange={(e) => onAssignWaiter(table._id, e.target.value)}
             >
               <option value="">No Waiter</option>

@@ -14,6 +14,7 @@ export default function ManualInvoice() {
   const [items, setItems] = useState([]);
   const [customer, setCustomer] = useState({ name: '', phone: '' });
   const [loading, setLoading] = useState(false);
+  const [isLoadingMenu, setIsLoadingMenu] = useState(true);
   const [showTableModal, setShowTableModal] = useState(false);
   const [activeCategory, setActiveCategory] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,6 +44,7 @@ export default function ManualInvoice() {
   }, [socket, restaurant]);
 
   const loadMenu = async () => {
+    setIsLoadingMenu(true);
     const [mRes, tRes] = await Promise.all([
       api.getFullMenu(restaurant._id),
       api.getTables(restaurant._id)
@@ -55,6 +57,7 @@ export default function ManualInvoice() {
       // Filter only available tables
       setTables(tRes.data.filter(t => t.status === 'available'));
     }
+    setIsLoadingMenu(false);
   };
 
   const filteredMenu = menu.map(cat => ({
@@ -72,7 +75,9 @@ export default function ManualInvoice() {
     toast.success(`${menuItem.name} added!`, { duration: 1000 });
   };
   
-  const updateQty = (id, q) => setItems(items.map(i => i.menuItemId === id ? { ...i, quantity: Math.max(1, i.quantity + q) } : i));
+  const updateQty = (id, q) => {
+    setItems(items.map(i => i.menuItemId === id ? { ...i, quantity: i.quantity + q } : i).filter(i => i.quantity > 0));
+  };
   const removeItem = (id) => setItems(items.filter(i => i.menuItemId !== id));
 
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -115,6 +120,8 @@ export default function ManualInvoice() {
       toast.error(res.message || 'Failed to generate invoice');
     }
   };
+
+  if (isLoadingMenu) return <div className="flex-center" style={{ height: 'calc(100vh - 100px)' }}><div className="resto-loader"></div></div>;
 
   return (
     <div className="animate-fadeIn" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -170,7 +177,7 @@ export default function ManualInvoice() {
         </div>
 
         {/* Right: Compact Summary Sidebar */}
-        <div className="glass-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', height: 'calc(100vh - 140px)', position: 'sticky', top: 10, gap: 14 }}>
+        <div className="glass-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', maxHeight: 'calc(100vh - 100px)', position: 'sticky', top: 85, gap: 14, overflowY: 'auto' }}>
           <div>
             <h3 style={{ fontSize: '0.9rem', fontWeight: 800, marginBottom: 12 }}>Summary</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -198,27 +205,38 @@ export default function ManualInvoice() {
             </div>
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div className="flex-between" style={{ marginBottom: 8 }}><h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Items ({items.length})</h4>{items.length > 0 && <button onClick={() => setItems([])} style={{ background: 'none', border: 'none', color: 'var(--danger)', fontSize: '0.7rem', cursor: 'pointer' }}>Clear</button>}</div>
             {items.map(i => (
-              <div key={i.menuItemId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--glass-border)' }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.8rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{i.name}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--accent)' }}>₹{i.price} × {i.quantity}</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-tertiary)', borderRadius: 4 }}>
-                    <button className="btn-icon sm" style={{ width: 20, height: 20 }} onClick={() => updateQty(i.menuItemId, -1)}>−</button>
-                    <span style={{ padding: '0 4px', fontSize: '0.75rem', fontWeight: 700 }}>{i.quantity}</span>
-                    <button className="btn-icon sm" style={{ width: 20, height: 20 }} onClick={() => updateQty(i.menuItemId, 1)}>+</button>
+              <div key={i.menuItemId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', margin: '6px 0', background: 'var(--bg-tertiary)', borderRadius: 10, border: '1px solid var(--glass-border-dark)' }}>
+                <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <div className={`veg-indicator ${i.isVeg ? 'veg' : 'nonveg'}`} style={{ width: 12, height: 12, borderWidth: 1, padding: 0 }} />
+                    <div style={{ fontWeight: 700, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-primary)' }}>{i.name}</div>
                   </div>
-                  <button className="btn-icon btn-ghost sm text-danger" style={{ width: 24, height: 24 }} onClick={() => removeItem(i.menuItemId)}><HiOutlineTrash style={{ fontSize: '0.8rem' }} /></button>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>₹{i.price}</span>
+                    <span style={{ opacity: 0.5 }}>×</span>
+                    <span style={{ fontWeight: 700 }}>{i.quantity}</span>
+                    <span style={{ opacity: 0.5 }}>=</span>
+                    <span style={{ color: 'var(--accent)', fontWeight: 800 }}>₹{i.price * i.quantity}</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-elevated)', borderRadius: 8, border: '1px solid var(--glass-border)', overflow: 'hidden' }}>
+                    <button style={{ width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', cursor: 'pointer', borderRight: '1px solid var(--glass-border)' }} onClick={() => updateQty(i.menuItemId, -1)}>−</button>
+                    <span style={{ width: 26, textAlign: 'center', fontSize: '0.8rem', fontWeight: 700 }}>{i.quantity}</span>
+                    <button style={{ width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', background: 'transparent', cursor: 'pointer', borderLeft: '1px solid var(--glass-border)' }} onClick={() => updateQty(i.menuItemId, 1)}>+</button>
+                  </div>
+                  <button className="btn-icon btn-ghost sm text-danger" style={{ width: 28, height: 28, background: 'rgba(239, 68, 68, 0.1)', borderRadius: 8 }} onClick={() => removeItem(i.menuItemId)}>
+                    <HiOutlineTrash style={{ fontSize: '1rem' }} />
+                  </button>
                 </div>
               </div>
             ))}
           </div>
 
-          <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: 10 }}>
+          <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: 10, marginTop: 'auto' }}>
             <div className="flex-between" style={{ marginBottom: 2, fontSize: '0.8rem' }}><span>Subtotal</span><span>₹{subtotal.toFixed(0)}</span></div>
             <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>CGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>
             <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>SGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>

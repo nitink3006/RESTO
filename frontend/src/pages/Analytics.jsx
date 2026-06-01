@@ -24,7 +24,7 @@ export default function Analytics() {
   if (loading) return <div className="flex-center" style={{ padding: 80 }}><div className="resto-loader"></div></div>;
   if (!data) return null;
 
-  const { summary, revenueByDay, topItems, statusBreakdown, paymentBreakdown } = data;
+  const { summary, revenueByDay, topItems, statusBreakdown, paymentBreakdown, popularHours = [], typeBreakdown = {} } = data;
   const maxRevenue = Math.max(...revenueByDay.map(d => d.revenue), 1);
   const maxQty = Math.max(...(topItems.map(i => i.qty)), 1);
 
@@ -39,10 +39,67 @@ export default function Analytics() {
     cancelled: { color: '#d63031', label: 'Cancelled' },
   };
 
+  const downloadReport = () => {
+    let csv = `RESTAURANT ANALYTICS REPORT - ${restaurant?.name}\n\n`;
+    
+    csv += `SUMMARY\n`;
+    csv += `Total Revenue,Rs ${summary.totalRevenue.toFixed(2)}\n`;
+    csv += `Total Orders,${summary.totalOrders}\n`;
+    csv += `Completed Orders,${summary.completedOrders}\n`;
+    csv += `Avg Order Value,Rs ${summary.avgOrderValue.toFixed(2)}\n\n`;
+
+    csv += `REVENUE BY DAY (Last 7 Days)\n`;
+    csv += `Date,Revenue,Orders\n`;
+    revenueByDay.forEach(d => {
+      csv += `${d.date},Rs ${d.revenue.toFixed(2)},${d.count}\n`;
+    });
+    csv += `\n`;
+
+    csv += `TOP SELLING ITEMS\n`;
+    csv += `Item Name,Quantity Sold,Revenue Generated\n`;
+    topItems.forEach(i => {
+      csv += `"${i.name}",${i.qty},Rs ${i.revenue.toFixed(2)}\n`;
+    });
+    csv += `\n`;
+
+    csv += `ORDER TYPES\n`;
+    csv += `Type,Count\n`;
+    Object.entries(typeBreakdown).forEach(([k, v]) => csv += `${k},${v}\n`);
+    csv += `\n`;
+
+    csv += `PAYMENT METHODS\n`;
+    csv += `Method,Count\n`;
+    Object.entries(paymentBreakdown).forEach(([k, v]) => csv += `${k},${v}\n`);
+    csv += `\n`;
+    
+    csv += `POPULAR HOURS\n`;
+    csv += `Hour,Order Count\n`;
+    popularHours.forEach(h => {
+      const displayHour = h.hour === 0 ? '12 AM' : h.hour < 12 ? `${h.hour} AM` : h.hour === 12 ? '12 PM' : `${h.hour - 12} PM`;
+      csv += `${displayHour},${h.count}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Analytics_${restaurant?.name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Analytics report downloaded successfully!');
+  };
+
   return (
     <div className="animate-fadeIn">
-      <h1 className="page-title">Analytics</h1>
-      <p className="page-subtitle">Business insights for {restaurant?.name}</p>
+      <div className="flex-between" style={{ marginBottom: 28 }}>
+        <div>
+          <h1 className="page-title">Analytics</h1>
+          <p className="page-subtitle">Business insights for {restaurant?.name}</p>
+        </div>
+        <button className="btn btn-primary" onClick={downloadReport} style={{ background: '#00b894', color: '#fff', border: 'none' }}>
+          ⬇️ Download Report (CSV)
+        </button>
+      </div>
 
       {/* KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
@@ -83,9 +140,31 @@ export default function Analytics() {
           </div>
         </div>
 
+        {/* Popular Hours */}
+        <div className="glass-card" style={{ padding: 24 }}>
+          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Peak Traffic Hours</h3>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 180 }}>
+            {popularHours.filter(h => h.hour >= 8 && h.hour <= 23).map((h, i) => {
+              const maxCount = Math.max(...popularHours.map(x => x.count), 1);
+              const pct = maxCount > 0 ? (h.count / maxCount) * 100 : 0;
+              const displayHour = h.hour === 12 ? '12p' : h.hour > 12 ? `${h.hour - 12}p` : `${h.hour}a`;
+              return (
+                <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                  <div style={{ fontSize: '0.6rem', color: 'var(--text-secondary)', fontWeight: 600 }}>{h.count > 0 ? h.count : ''}</div>
+                  <div style={{ width: '100%', height: `${Math.max(pct, 4)}%`, background: h.count > 0 ? '#ff6b35' : 'var(--bg-elevated)', borderRadius: '4px 4px 0 0', transition: 'height 0.5s ease', minHeight: 4 }} title={`${h.count} orders at ${displayHour}`} />
+                  <div style={{ fontSize: '0.55rem', color: 'var(--text-muted)', textAlign: 'center', writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{displayHour}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20, marginBottom: 20 }}>
         {/* Order Status Breakdown */}
         <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Order Status Breakdown</h3>
+          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Order Status</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {Object.entries(statusBreakdown).map(([status, count]) => {
               const cfg = statusConfig[status] || { color: '#999', label: status };
@@ -105,30 +184,25 @@ export default function Analytics() {
           </div>
         </div>
 
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-
-        {/* Top Selling Items */}
+        {/* Order Types */}
         <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <HiOutlineFire style={{ color: '#e17055' }} /> Top Selling Items
-          </h3>
-          {topItems.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)', fontSize: '0.9rem' }}>No sales data yet</div>
+          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Order Types</h3>
+          {Object.keys(typeBreakdown || {}).length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No data</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {topItems.map((item, i) => {
-                const pct = (item.qty / maxQty) * 100;
-                const medal = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'][i] || '';
+              {Object.entries(typeBreakdown).map(([type, count], i) => {
+                const total = Object.values(typeBreakdown).reduce((a, b) => a + b, 0);
+                const pct = (count / total) * 100;
+                const colors = ['#0984e3', '#fdcb6e', '#d63031'];
                 return (
-                  <div key={i}>
+                  <div key={type}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600 }}>{medal} {item.name}</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>{item.qty} sold · ₹{item.revenue.toFixed(0)}</span>
+                      <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{type}</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>{count} ({pct.toFixed(0)}%)</span>
                     </div>
                     <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: i === 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated-2, #c0c0c0)', borderRadius: 4, transition: 'width 0.6s ease', opacity: 1 - i * 0.12 }} />
+                      <div style={{ height: '100%', width: `${pct}%`, background: colors[i % colors.length], borderRadius: 4, transition: 'width 0.6s ease' }} />
                     </div>
                   </div>
                 );
@@ -163,7 +237,36 @@ export default function Analytics() {
             </div>
           )}
         </div>
+      </div>
 
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
+        {/* Top Selling Items */}
+        <div className="glass-card" style={{ padding: 24 }}>
+          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <HiOutlineFire style={{ color: '#e17055' }} /> Top Selling Items
+          </h3>
+          {topItems.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)', fontSize: '0.9rem' }}>No sales data yet</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {topItems.map((item, i) => {
+                const pct = (item.qty / maxQty) * 100;
+                const medal = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'][i] || '';
+                return (
+                  <div key={i}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: 4 }}>
+                      <span style={{ fontWeight: 600 }}>{medal} {item.name}</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>{item.qty} sold · ₹{item.revenue.toFixed(0)}</span>
+                    </div>
+                    <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
+                      <div style={{ height: '100%', width: `${pct}%`, background: i === 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated-2, #c0c0c0)', borderRadius: 4, transition: 'width 0.6s ease', opacity: 1 - i * 0.12 }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

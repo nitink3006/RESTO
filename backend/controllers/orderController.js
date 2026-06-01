@@ -203,8 +203,11 @@ exports.createOrder = async (req, res) => {
       }
       
       // Trigger new order notification
+      const custName = order.customerInfo?.name || 'Walk-in';
+      const custPhone = order.customerInfo?.phone ? ` (${order.customerInfo.phone})` : '';
+      
       sendNotification(restaurantId, req.io, {
-        message: `New Order #${order.orderNumber} received for ₹${order.total}`,
+        message: `New Order #${order.orderNumber} by ${custName}${custPhone} received for ₹${order.total}`,
         type: 'order',
         targetRoles: ['owner', 'manager', 'kitchen', 'staff', 'waiter'],
         link: '/orders'
@@ -260,16 +263,19 @@ exports.updateOrderStatus = async (req, res) => {
     }
     
     // Notifications
+    const custName = order.customerInfo?.name || 'Walk-in';
+    const custPhone = order.customerInfo?.phone ? ` (${order.customerInfo.phone})` : '';
+
     if (req.body.status === 'ready') {
       sendNotification(order.restaurantId, req.io, {
-        message: `Order #${order.orderNumber} is ready to serve!`,
+        message: `Order #${order.orderNumber} by ${custName}${custPhone} is ready to serve!`,
         type: 'order',
         targetRoles: ['owner', 'manager', 'waiter'],
         link: '/orders'
       });
     } else if (req.body.status === 'cancelled') {
       sendNotification(order.restaurantId, req.io, {
-        message: `Order #${order.orderNumber} has been cancelled!`,
+        message: `Order #${order.orderNumber} by ${custName}${custPhone} has been cancelled!`,
         type: 'order',
         targetRoles: ['owner', 'manager', 'kitchen'],
         link: '/orders'
@@ -342,8 +348,10 @@ exports.updatePayment = async (req, res) => {
       await autoAssignUnassignedOrders(order.restaurantId, req.io);
       
       // Payment notification
+      const custName = order.customerInfo?.name || 'Walk-in';
+      const custPhone = order.customerInfo?.phone ? ` (${order.customerInfo.phone})` : '';
       sendNotification(order.restaurantId, req.io, {
-        message: `Payment of ₹${order.total} received for Order #${order.orderNumber} via ${order.paymentMethod || 'cash'}`,
+        message: `Payment of ₹${order.total} received for Order #${order.orderNumber} by ${custName}${custPhone} via ${order.paymentMethod || 'cash'}`,
         type: 'payment',
         targetRoles: ['owner', 'manager', 'staff', 'waiter'],
         link: '/orders'
@@ -489,6 +497,22 @@ exports.getAnalytics = async (req, res) => {
       paymentBreakdown[m] = (paymentBreakdown[m] || 0) + 1;
     }
 
+    // Popular hours
+    const hours = {};
+    for (let i = 0; i < 24; i++) hours[i] = 0;
+    for (const o of allOrders) {
+      const h = new Date(o.createdAt).getHours();
+      hours[h]++;
+    }
+    const popularHours = Object.entries(hours).map(([hour, count]) => ({ hour: parseInt(hour), count }));
+
+    // Order Type Breakdown
+    const typeBreakdown = {};
+    for (const o of allOrders) {
+      const t = o.orderType || 'dine-in';
+      typeBreakdown[t] = (typeBreakdown[t] || 0) + 1;
+    }
+
     res.json({
       success: true,
       data: {
@@ -496,7 +520,9 @@ exports.getAnalytics = async (req, res) => {
         revenueByDay,
         topItems,
         statusBreakdown,
-        paymentBreakdown
+        paymentBreakdown,
+        popularHours,
+        typeBreakdown
       }
     });
   } catch (error) {

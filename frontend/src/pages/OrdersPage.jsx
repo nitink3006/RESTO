@@ -8,6 +8,7 @@ import { HiOutlineX, HiOutlineCash, HiOutlineRefresh } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 
 export default function OrdersPage() {
+  const { user } = useAuth();
   const { activeBranch } = useBranch();
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('all');
@@ -36,7 +37,18 @@ export default function OrdersPage() {
 
   const loadOrders = async () => {
     const res = await api.getOrders(activeBranch._id);
-    if (res.success) setOrders(res.data);
+    if (res.success) {
+      if (user?.role === 'waiter') {
+        const myOrders = res.data.filter(o => 
+          o.createdBy?._id === user._id || 
+          o.tableId?.assignedWaiter?._id === user._id ||
+          o.tableId?.assignedWaiter === user._id
+        );
+        setOrders(myOrders);
+      } else {
+        setOrders(res.data);
+      }
+    }
     setLoading(false);
   };
 

@@ -327,7 +327,7 @@ export default function KitchenBoard() {
                             {/* Order header */}
                             <div className="flex-between" style={{ marginBottom: 6 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>#{order.orderNumber?.slice(-4)}</span>
+                                <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>#{order.orderNumber}</span>
                                 <span style={{
                                   padding: '2px 7px', borderRadius: 10, fontSize: '0.62rem',
                                   fontWeight: 700, background: sc.bg, color: sc.color
@@ -416,7 +416,7 @@ export default function KitchenBoard() {
               <button className="btn-icon btn-ghost sm" onClick={() => setReassignModal(null)}><HiOutlineX /></button>
             </div>
             <div style={{ marginBottom: 16, padding: '10px 14px', background: 'var(--bg-tertiary)', borderRadius: 10, fontSize: '0.88rem' }}>
-              <span style={{ fontWeight: 700 }}>Order #{reassignModal.orderNumber?.slice(-4)}</span>
+              <span style={{ fontWeight: 700 }}>Order #{reassignModal.orderNumber}</span>
               <span style={{ color: 'var(--text-muted)', marginLeft: 8 }}>→ Select new kitchen member</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

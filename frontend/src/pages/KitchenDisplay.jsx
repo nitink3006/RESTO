@@ -80,30 +80,9 @@ export default function KitchenDisplay() {
 
   const playAlert = () => {
     try {
-      if (!globalAudioCtx) {
-        globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (globalAudioCtx.state === 'suspended') {
-        globalAudioCtx.resume();
-      }
-      const osc = globalAudioCtx.createOscillator();
-      const gain = globalAudioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(globalAudioCtx.destination);
-      osc.frequency.value = 800;
-      gain.gain.value = 0.3;
-      osc.start();
-      osc.stop(globalAudioCtx.currentTime + 0.3);
-      setTimeout(() => {
-        const osc2 = globalAudioCtx.createOscillator();
-        const gain2 = globalAudioCtx.createGain();
-        osc2.connect(gain2);
-        gain2.connect(globalAudioCtx.destination);
-        osc2.frequency.value = 1000;
-        gain2.gain.value = 0.3;
-        osc2.start();
-        osc2.stop(globalAudioCtx.currentTime + 0.3);
-      }, 350);
+      const audio = new Audio('https://actions.google.com/sounds/v1/alarms/dinner_bell_triangle.ogg');
+      audio.volume = 0.8;
+      audio.play().catch(err => console.log('Autoplay blocked:', err));
     } catch (e) {
       console.error("Audio play failed:", e);
     }
@@ -244,7 +223,7 @@ export default function KitchenDisplay() {
                     {/* Header */}
                     <div className="flex-between" style={{ marginBottom: 10 }}>
                       <div>
-                        <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>#{order.orderNumber?.slice(-4)}</span>
+                        <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>#{order.orderNumber}</span>
                         {order.tableId && <span style={{ marginLeft: 8, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>🪑 T-{order.tableId.tableNumber || '?'}</span>}
                       </div>
                       <span style={{ fontSize: '0.75rem', fontWeight: 600, color: getTimeColor(order.createdAt) }}>

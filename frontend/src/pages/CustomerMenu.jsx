@@ -371,7 +371,7 @@ export default function CustomerMenu() {
           {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? <Flame size={36} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> : '🎉'}
         </div>
         <h2 style={{ ...S.h2, fontSize: '1.4rem', marginBottom: 4 }}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
-        <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>Order #{placedOrder.orderNumber?.slice(-4)}</p>
+        <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>Order #{placedOrder.orderNumber}</p>
         
         {(() => {
           const waiterName = placedOrder.tableId?.assignedWaiter?.name || placedOrder.createdBy?.name;
@@ -477,7 +477,7 @@ export default function CustomerMenu() {
           
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>{restaurant?.name || 'Restaurant'}</h3>
-            <p style={{ margin: '4px 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Receipt • Order #{placedOrder.orderNumber?.slice(-4)}</p>
+            <p style={{ margin: '4px 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Receipt • Order #{placedOrder.orderNumber}</p>
             <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
           </div>
 

@@ -78,19 +78,40 @@ export default function DashboardLayout() {
     if (socket) {
       const handleNotification = (data) => {
         if (!data.targetRoles.includes(user?.role) && user?.role !== 'owner') return;
+        
+        // Waiters and Kitchen shouldn't get generic restaurant-wide order notifications
+        if (['waiter', 'kitchen'].includes(user?.role) && data.type === 'order') return;
+
         setNotifications(prev => [data, ...prev]);
         setUnreadCount(prev => prev + 1);
         toast(data.message, { icon: data.type === 'order' ? '🍽️' : data.type === 'payment' ? '💳' : '🔔' });
       };
 
       const handleNewOrder = (data) => {
-        if (!['kitchen', 'waiter', 'superadmin'].includes(user?.role)) {
-          // Backward compatibility for socket events before Notification model
-          toast.success(`New Order Received! #${data?.orderNumber || ''}`, { icon: '🔔' });
+        let isMyOrder = false;
+        if (['owner', 'manager'].includes(user?.role)) {
+          isMyOrder = true; // Owners hear/see everything
+          const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
+          const custPhone = data?.customerInfo?.phone || data?.customerId?.phone ? ` (${data.customerInfo?.phone || data.customerId?.phone})` : '';
+          toast.success(`New Order #${data?.orderNumber || ''} by ${custName}${custPhone}`, { icon: '🔔' });
+        } else if (user?.role === 'kitchen') {
+          // Kitchen only hears if assigned to the order
+          const assignedId = data?.assignedTo?._id || data?.assignedTo;
+          if (assignedId && String(assignedId) === String(user?._id)) {
+            isMyOrder = true;
+            toast.success(`New order assigned to you! #${data?.orderNumber || ''}`, { icon: '👨‍🍳' });
+          }
+        } else if (user?.role === 'waiter' || user?.role === 'staff') {
+          // Waiter only hears if assigned to table or created the order
+          const waiterId = data?.tableId?.assignedWaiter?._id || data?.tableId?.assignedWaiter || data?.createdBy?._id || data?.createdBy;
+          if (waiterId && String(waiterId) === String(user?._id)) {
+            isMyOrder = true;
+            toast.success(`New Order for Table ${data?.tableId?.tableNumber || '?'}!`, { icon: '🔔' });
+          }
         }
         
         // Play Audio Notification (Ding)
-        if (['kitchen', 'owner', 'manager'].includes(user?.role)) {
+        if (isMyOrder) {
           const audio = new Audio('https://actions.google.com/sounds/v1/alarms/dinner_bell_triangle.ogg');
           audio.volume = 0.6;
           audio.play().catch(err => console.log('Autoplay blocked:', err));
@@ -99,7 +120,9 @@ export default function DashboardLayout() {
 
       const handleOrderUpdate = (data) => {
         if (data?.status === 'ready' && !['kitchen', 'superadmin'].includes(user?.role)) {
-          toast.success(`Order #${data?.orderNumber || ''} is Ready!`, { icon: '✅' });
+          const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
+          const custPhone = data?.customerInfo?.phone || data?.customerId?.phone ? ` (${data.customerInfo?.phone || data.customerId?.phone})` : '';
+          toast.success(`Order #${data?.orderNumber || ''} by ${custName}${custPhone} is Ready!`, { icon: '✅' });
         }
       };
 
@@ -142,17 +165,16 @@ export default function DashboardLayout() {
     ]}];
   } else if (user?.role === 'staff' || user?.role === 'kitchen') {
     navItems = [
-      { section: 'Kitchen & Service', items: [
-        { path: '/kitchen', icon: <HiOutlineFire />, label: 'My Orders (KDS)' },
-        { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu Items' },
+      { section: 'Kitchen', items: [
+        { path: '/kitchen', icon: <HiOutlineFire />, label: 'My Orders (KDS)' }
       ]}
     ];
   } else if (user?.role === 'waiter') {
     navItems = [
       { section: 'Service', items: [
         { path: '/tables', icon: <HiOutlineViewBoards />, label: 'Tables' },
-        { path: '/orders', icon: <HiOutlineClipboardList />, label: 'Orders' },
-        { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu Items' }
+        { path: '/orders', icon: <HiOutlineClipboardList />, label: 'My Orders' },
+        { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu' }
       ]}
     ];
   } else {
