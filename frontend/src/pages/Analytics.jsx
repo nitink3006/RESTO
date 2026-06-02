@@ -3,19 +3,50 @@ import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineTrendingUp, HiOutlineShoppingCart, HiOutlineCurrencyRupee, HiOutlineChartBar, HiOutlineFire } from 'react-icons/hi';
+import Dropdown from '../components/Dropdown';
 
 export default function Analytics() {
   const { restaurant } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  
+  const [dateFilter, setDateFilter] = useState('week');
+  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
 
   useEffect(() => {
-    if (restaurant?._id) loadAnalytics();
-  }, [restaurant]);
+    if (restaurant?._id) {
+      if (dateFilter === 'custom' && (!customDateRange.start || !customDateRange.end)) return;
+      loadAnalytics();
+    }
+  }, [restaurant, dateFilter, customDateRange]);
 
   const loadAnalytics = async () => {
     setLoading(true);
-    const res = await api.getAnalytics(restaurant._id);
+    let params = '';
+    
+    if (dateFilter !== 'all') {
+      const now = new Date();
+      let start, end = new Date(now);
+      
+      if (dateFilter === 'today') {
+        start = new Date(now);
+      } else if (dateFilter === 'week') {
+        start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      } else if (dateFilter === 'month') {
+        start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      } else if (dateFilter === 'year') {
+        start = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+      } else if (dateFilter === 'custom') {
+        start = new Date(customDateRange.start);
+        end = new Date(customDateRange.end);
+      }
+      
+      if (start && end) {
+        params = `?startDate=${start.toISOString()}&endDate=${end.toISOString()}`;
+      }
+    }
+
+    const res = await api.getAnalytics(restaurant._id, params);
     if (res.success) setData(res.data);
     else toast.error('Failed to load analytics');
     setLoading(false);
@@ -91,14 +122,38 @@ export default function Analytics() {
 
   return (
     <div className="animate-fadeIn">
-      <div className="flex-between" style={{ marginBottom: 28 }}>
+      <div className="flex-between" style={{ marginBottom: 28, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 className="page-title">Analytics</h1>
           <p className="page-subtitle">Business insights for {restaurant?.name}</p>
         </div>
-        <button className="btn btn-primary" onClick={downloadReport} style={{ background: '#00b894', color: '#fff', border: 'none' }}>
-          ⬇️ Download Report (CSV)
-        </button>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Dropdown
+              value={dateFilter}
+              onChange={setDateFilter}
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: 'week', label: 'Last 7 Days' },
+                { value: 'month', label: 'Last 30 Days' },
+                { value: 'year', label: 'Last 365 Days' },
+                { value: 'all', label: 'All Time' },
+                { value: 'custom', label: 'Custom Range' }
+              ]}
+              style={{ width: 140, height: 38 }}
+            />
+            {dateFilter === 'custom' && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="date" className="input" style={{ width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+                <span style={{ color: 'var(--text-muted)' }}>to</span>
+                <input type="date" className="input" style={{ width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+              </div>
+            )}
+          </div>
+          <button className="btn btn-primary" onClick={downloadReport} style={{ background: '#00b894', color: '#fff', border: 'none' }}>
+            ⬇️ Download Report (CSV)
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards */}

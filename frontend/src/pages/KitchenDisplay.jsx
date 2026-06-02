@@ -227,7 +227,7 @@ export default function KitchenDisplay() {
                         {order.tableId && <span style={{ marginLeft: 8, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>🪑 T-{order.tableId.tableNumber || '?'}</span>}
                       </div>
                       <span style={{ fontSize: '0.75rem', fontWeight: 600, color: getTimeColor(order.createdAt) }}>
-                        ⏱ {getTimeSince(order.createdAt)}
+                        ⏱ {getTimeSince(order.createdAt)}{order.estimatedPrepTime > 0 ? ` / ~${order.estimatedPrepTime}m` : ''}
                       </span>
                     </div>
 

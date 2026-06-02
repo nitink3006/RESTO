@@ -31,6 +31,7 @@ export default function CustomerMenu() {
   const [selectedCustomizations, setSelectedCustomizations] = useState({});
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
+  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false);
   const [reviewForm, setReviewForm] = useState({ rating: 0, comment: '', itemRatings: {} });
 
   useEffect(() => { 
@@ -96,6 +97,17 @@ export default function CustomerMenu() {
       return () => clearInterval(interval);
     }
   }, [placedOrder]);
+
+  useEffect(() => {
+    if (restaurant?._id && customer.phone && customer.phone.length === 10) {
+      api.getCustomerByPhone(restaurant._id, customer.phone).then(res => {
+        if (res.success && res.data) {
+          setCustomer(prev => ({ ...prev, name: res.data.name, loyaltyPoints: res.data.loyaltyPoints }));
+          toast.success(`Welcome back, ${res.data.name}! You have ${res.data.loyaltyPoints || 0} points.`, { icon: '⭐', duration: 5000 });
+        }
+      }).catch(() => {});
+    }
+  }, [customer.phone, restaurant]);
 
   const loadRestaurant = async () => {
     try {
@@ -186,7 +198,7 @@ export default function CustomerMenu() {
     const ex = cart.find(c => c.menuItemId === item._id && JSON.stringify(c.customizations || []) === customString);
     
     if (ex) setCart(cart.map(c => c.menuItemId === item._id && JSON.stringify(c.customizations || []) === customString ? { ...c, quantity: c.quantity + 1 } : c));
-    else setCart([...cart, { menuItemId: item._id, name: item.name, price: itemPriceWithCustoms, basePrice: finalPrice, quantity: 1, isVeg: item.isVeg, customizations }]);
+    else setCart([...cart, { menuItemId: item._id, name: item.name, price: itemPriceWithCustoms, basePrice: finalPrice, quantity: 1, isVeg: item.isVeg, customizations, preparationTime: item.preparationTime || 15 }]);
     
     toast.success(`${item.name} added!`, { duration: 1200, style: { background: '#1a1a2e', color: '#fff', border: '1px solid rgba(255,255,255,0.1)' } });
 
@@ -240,7 +252,7 @@ export default function CustomerMenu() {
       const price = combo.comboPrice / combo.items.length; // split combo price evenly
       const ex = cart.find(c => c.menuItemId === mi._id);
       if (ex) setCart(prev => prev.map(c => c.menuItemId === mi._id ? { ...c, quantity: c.quantity + (ci.quantity || 1) } : c));
-      else setCart(prev => [...prev, { menuItemId: mi._id, name: mi.name, price: Math.round(price), quantity: ci.quantity || 1, isVeg: mi.isVeg, isCombo: combo.name }]);
+      else setCart(prev => [...prev, { menuItemId: mi._id, name: mi.name, price: Math.round(price), quantity: ci.quantity || 1, isVeg: mi.isVeg, isCombo: combo.name, preparationTime: mi.preparationTime || 15 }]);
     });
     toast.success(`${combo.name} combo added!`, { duration: 1500, style: { background: '#1a1a2e', color: '#fff' } });
   };
@@ -298,7 +310,8 @@ export default function CustomerMenu() {
         orderType: 'dine-in', 
         source: 'qr-menu', 
         customerInfo: { name: customer.name, phone: customer.phone },
-        couponCode: appliedPromo ? appliedPromo.code : null
+        couponCode: appliedPromo ? appliedPromo.code : null,
+        redeemPoints: useLoyaltyPoints ? Math.min(customer.loyaltyPoints, cartTotal) : 0
       });
     }
 
@@ -307,6 +320,7 @@ export default function CustomerMenu() {
       setPlacedOrder(res.data); 
       setCart([]); 
       setAppliedPromo(null);
+      setUseLoyaltyPoints(false);
       setPromoCodeInput('');
       setShowCart(false); 
       setView('tracking'); 
@@ -371,7 +385,12 @@ export default function CustomerMenu() {
           {placedOrder.status === 'ready' || placedOrder.status === 'served' ? '✅' : placedOrder.status === 'preparing' ? <Flame size={36} color="var(--accent)" style={{ display: "inline-block", verticalAlign: "middle" }} /> : '🎉'}
         </div>
         <h2 style={{ ...S.h2, fontSize: '1.4rem', marginBottom: 4 }}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
-        <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>Order #{placedOrder.orderNumber}</p>
+        <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>
+          Order #{placedOrder.orderNumber}
+          {placedOrder.estimatedPrepTime > 0 && !['ready', 'served', 'cancelled'].includes(placedOrder.status) && (
+            <span style={{ display: 'block', marginTop: 4, fontWeight: 700, color: 'var(--text-primary)' }}>⏱️ Arriving in ~{placedOrder.estimatedPrepTime} mins</span>
+          )}
+        </p>
         
         {(() => {
           const waiterName = placedOrder.tableId?.assignedWaiter?.name || placedOrder.createdBy?.name;
@@ -507,7 +526,19 @@ export default function CustomerMenu() {
           <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
           <div style={{ textAlign: 'center', fontSize: '0.8rem', fontWeight: 700 }}>
              {placedOrder.paymentStatus === 'paid' ? (
-               <span style={{ color: '#10b981' }}>PAID VIA {placedOrder.paymentMethod?.toUpperCase() || 'CASH'}</span>
+               <div>
+                 <span style={{ color: '#10b981' }}>PAID VIA {placedOrder.paymentMethod === 'split' ? 'SPLIT PAYMENT' : (placedOrder.paymentMethod?.toUpperCase() || 'CASH')}</span>
+                 {placedOrder.paymentMethod === 'split' && placedOrder.splitPayments?.length > 0 && (
+                   <div style={{ marginTop: 8, padding: '8px 0', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+                     {placedOrder.splitPayments.map((split, i) => (
+                       <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--bg-primary)', opacity: 0.8 }}>
+                         <span>{split.method?.toUpperCase()}</span>
+                         <span>₹{split.amount?.toFixed(2)}</span>
+                       </div>
+                     ))}
+                   </div>
+                 )}
+               </div>
              ) : (
                <span style={{ color: '#ff6b35' }}>PAYMENT PENDING</span>
              )}
@@ -719,7 +750,12 @@ export default function CustomerMenu() {
           </div>
         </div>
         
-        {/* Branch indicator removed */}
+        {customer.loyaltyPoints > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--warning-bg, #fff3e0)', border: '1px solid var(--warning, #ffb300)', padding: '4px 10px', borderRadius: 20, color: 'var(--warning, #f57c00)' }}>
+            <Star size={12} fill="var(--warning, #f57c00)" color="var(--warning, #f57c00)" />
+            <span style={{ fontSize: '0.75rem', fontWeight: 800 }}>{customer.loyaltyPoints} pts</span>
+          </div>
+        )}
       </div>
 
       {/* Search */}
@@ -973,6 +1009,7 @@ export default function CustomerMenu() {
             ))}
             <div style={{ marginTop: 16, padding: 14, background: '#f8f8fa', borderRadius: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>Subtotal</span><span>₹{cartTotal.toFixed(0)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>Estimated Prep Time</span><span style={{ fontWeight: 600, color: 'var(--accent)' }}>~{Math.max(...cart.map(c => c.preparationTime || 15), 15)} mins</span></div>
               
               {!appliedPromo ? (
                 <>
@@ -1018,14 +1055,39 @@ export default function CustomerMenu() {
                 </div>
               )}
               
+              
               {appliedPromo && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#2e7d32' }}>Discount</span><span style={{ color: '#2e7d32' }}>-₹{appliedPromo.discount.toFixed(0)}</span></div>}
               
+              {customer?.loyaltyPoints > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 12, padding: '8px 12px', background: 'var(--warning-bg, #fff3e0)', border: '1px dashed var(--warning, #ffb300)', borderRadius: 8 }}>
+                  <div>
+                    <div style={{ color: 'var(--warning, #f57c00)', fontWeight: 800, fontSize: '0.85rem' }}>⭐ Loyalty Points ({customer.loyaltyPoints})</div>
+                    <div style={{ color: '#666', fontSize: '0.75rem' }}>Save ₹{Math.min(customer.loyaltyPoints, cartTotal)} on this order</div>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={useLoyaltyPoints} onChange={e => setUseLoyaltyPoints(e.target.checked)} style={{ width: 18, height: 18, accentColor: '#ffb300' }} />
+                  </label>
+                </div>
+              )}
+              {useLoyaltyPoints && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#f57c00' }}>Points Redeemed</span><span style={{ color: '#f57c00' }}>-₹{Math.min(customer.loyaltyPoints, cartTotal)}</span></div>}
+
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>CGST ({taxRate / 2}%)</span><span>₹{(cartTotal * taxRate / 200).toFixed(2)}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: '#666' }}>SGST ({taxRate / 2}%)</span><span>₹{(cartTotal * taxRate / 200).toFixed(2)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.1rem', borderTop: '1px solid #ddd', paddingTop: 8, marginTop: 4 }}><span>Total</span><span style={{ color: '#ff6b35' }}>₹{Math.max(0, (cartTotal * (1 + taxRate / 100)) - (appliedPromo ? appliedPromo.discount : 0)).toFixed(0)}</span></div>
+              
+              {(() => {
+                const subT = cartTotal * (1 + taxRate / 100);
+                const discount = appliedPromo ? appliedPromo.discount : 0;
+                const ptsDiscount = useLoyaltyPoints ? Math.min(customer.loyaltyPoints, cartTotal) : 0;
+                const finalTotal = Math.max(0, subT - discount - ptsDiscount);
+                return (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '1.1rem', borderTop: '1px solid #ddd', paddingTop: 8, marginTop: 4 }}>
+                    <span>Total</span><span style={{ color: '#ff6b35' }}>₹{finalTotal.toFixed(0)}</span>
+                  </div>
+                );
+              })()}
             </div>
             <button style={{ ...S.btn, marginTop: 16, opacity: placing ? 0.7 : 1 }} onClick={handlePlaceOrder} disabled={placing}>
-              {placing ? '⏳ Placing...' : `🚀 Place Order • ₹${Math.max(0, (cartTotal * (1 + taxRate / 100)) - (appliedPromo ? appliedPromo.discount : 0)).toFixed(0)}`}
+              {placing ? '⏳ Placing...' : `🚀 Place Order • ₹${Math.max(0, (cartTotal * (1 + taxRate / 100)) - (appliedPromo ? appliedPromo.discount : 0) - (useLoyaltyPoints ? Math.min(customer.loyaltyPoints, cartTotal) : 0)).toFixed(0)}`}
             </button>
           </div>
         </motion.div>

@@ -189,11 +189,14 @@ export default function DashboardLayout() {
         { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu' },
         { path: '/tables', icon: <HiOutlineViewBoards />, label: 'Tables' },
         { path: '/staff', icon: <HiOutlineUsers />, label: 'Staff' },
+        { path: '/inventory', icon: <HiOutlineArchive />, label: 'Inventory & Stock' },
         { path: '/invoices', icon: <HiOutlineDocumentText />, label: 'Direct Invoices' },
       ]},
       { section: 'Insights', items: [
         { path: '/history', icon: <HiOutlineArchive />, label: 'Order History' },
         { path: '/analytics', icon: <HiOutlineChartBar />, label: 'Analytics' },
+        { path: '/expenses', icon: <HiOutlineDocumentText />, label: 'Expenses (P&L)' },
+        { path: '/crm', icon: <HiOutlineUsers />, label: 'Customer CRM' },
       ]},
       { section: 'System', items: [
         { path: '/settings', icon: <HiOutlineCog />, label: 'Settings' },

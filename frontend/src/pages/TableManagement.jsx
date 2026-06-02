@@ -5,7 +5,9 @@ import { generateBillHTML } from '../utils/printUtils';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
-import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload } from 'react-icons/hi';
+import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload, HiOutlineSearch } from 'react-icons/hi';
+import SplitBillModal from '../components/SplitBillModal';
+import Pagination from '../components/Pagination';
 
 const statusColors = {
   available: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--success)', dot: 'var(--success)', badgeBg: 'var(--success-bg)' },
@@ -21,8 +23,14 @@ export default function TableManagement() {
   const [orders, setOrders] = useState([]);
   const [menu, setMenu] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [showTableModal, setShowTableModal] = useState(false);
   const [selectedTable, setSelectedTable] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [splitBillOrder, setSplitBillOrder] = useState(null);
+  
+  const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 20;
 
   const { socket } = useSocket();
 
@@ -93,6 +101,20 @@ export default function TableManagement() {
     if (res.success) { toast.success('✅ Payment recorded! Table cleared.'); setSelectedTable(null); loadData(); }
   };
 
+  const handleSplitPaymentSave = async (splits) => {
+    const res = await api.updatePayment(splitBillOrder._id, { 
+      paymentStatus: 'paid', 
+      paymentMethod: 'split',
+      splitPayments: splits 
+    });
+    if (res.success) { 
+      toast.success('Split payment recorded!'); 
+      loadData(); 
+      setSplitBillOrder(null); 
+      setSelectedTable(null); 
+    }
+  };
+
   const handleMarkServed = async (orderId) => {
     const res = await api.updateOrderStatus(orderId, { status: 'served' });
     if (res.success) { toast.success('Marked as served'); loadData(); }
@@ -124,9 +146,17 @@ export default function TableManagement() {
   const counts = { available: 0, occupied: 0, reserved: 0, maintenance: 0 };
   tables.forEach(t => { if (counts[t.status] !== undefined) counts[t.status]++; });
 
+  const filteredTables = tables.filter(t => 
+    t.tableNumber?.toString().includes(search) || 
+    t.floor?.toLowerCase().includes(search.toLowerCase()) || 
+    t.section?.toLowerCase().includes(search.toLowerCase())
+  );
+  
+  const paginatedTables = filteredTables.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
   return (
     <div className="animate-fadeIn">
-      <div className="flex-between" style={{ marginBottom: 32 }}>
+      <div className="flex-between" style={{ marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 className="page-title">Table Management</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
@@ -136,15 +166,27 @@ export default function TableManagement() {
             <span style={{ color: '#ff1744' }}>●</span> {counts.maintenance} Maintenance
           </p>
         </div>
-        {user?.role !== 'waiter' && (
-          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
-            <HiOutlinePlus /> Add Table
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: 200 }}>
+            <HiOutlineSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input 
+              className="input" 
+              placeholder="Search table, floor..." 
+              value={search} 
+              onChange={e => { setSearch(e.target.value); setCurrentPage(1); }} 
+              style={{ paddingLeft: 36 }} 
+            />
+          </div>
+          {user?.role !== 'waiter' && (
+            <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+              <HiOutlinePlus /> Add Table
+            </button>
+          )}
+        </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
-        {tables.map(table => {
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
+        {paginatedTables.map(table => {
           const sc = statusColors[table.status] || statusColors.available;
           const order = getTableOrder(table);
           return (
@@ -217,7 +259,21 @@ export default function TableManagement() {
             </div>
           );
         })}
+        {paginatedTables.length === 0 && (
+          <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+            No tables match your search.
+          </div>
+        )}
       </div>
+      
+      {filteredTables.length > 0 && (
+        <Pagination 
+          currentPage={currentPage}
+          totalItems={filteredTables.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+        />
+      )}
 
       {tables.length === 0 && (
         <div className="empty-state">
@@ -241,15 +297,25 @@ export default function TableManagement() {
           onAssignWaiter={handleAssignWaiter}
           onClose={() => setSelectedTable(null)}
           onPayment={handlePayment}
+          onSplitBill={setSplitBillOrder}
           onMarkServed={handleMarkServed}
           onStatusChange={(status, extra) => handleStatusChange(selectedTable._id, selectedTable.tableNumber, status, extra)}
+        />
+      )}
+      
+      {/* Split Bill Modal */}
+      {splitBillOrder && (
+        <SplitBillModal 
+          order={splitBillOrder} 
+          onSave={handleSplitPaymentSave} 
+          onClose={() => setSplitBillOrder(null)} 
         />
       )}
     </div>
   );
 }
 
-function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, onClose, onPayment, onMarkServed, onStatusChange }) {
+function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, onClose, onPayment, onSplitBill, onMarkServed, onStatusChange }) {
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [assignForStatus, setAssignForStatus] = useState('occupied'); // 'occupied' or 'reserved'
 
@@ -394,6 +460,7 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
                   <button className="btn btn-sm" style={{ background: '#00c853', color: '#000', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'cash')}><HiOutlineCash /> Cash</button>
                   <button className="btn btn-sm" style={{ background: '#6c5ce7', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'upi')}>📱 UPI</button>
                   <button className="btn btn-sm" style={{ background: '#00b0ff', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'card')}>💳 Card</button>
+                  <button className="btn btn-sm" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontWeight: 700, flex: 1 }} onClick={() => onSplitBill(order)}>🔀 Split Bill</button>
                 </>
               )}
               <button className="btn btn-ghost btn-sm" style={{ width: '100%' }} onClick={() => { 
@@ -444,6 +511,17 @@ function AssignCustomerForm({ restaurantId, tableId, onSuccess, skipOrder }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (phone.length === 10 && restaurantId) {
+      api.getCustomerByPhone(restaurantId, phone).then(res => {
+        if (res.success && res.data) {
+          setName(res.data.name);
+          toast.success(`Customer ${res.data.name} found!`, { icon: '👋' });
+        }
+      }).catch(() => {});
+    }
+  }, [phone, restaurantId]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

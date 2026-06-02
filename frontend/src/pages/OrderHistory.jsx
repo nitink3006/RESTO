@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineClipboardList, HiOutlineSearch, HiOutlineFilter, HiOutlineEye, HiOutlineX, HiOutlinePrinter } from 'react-icons/hi';
 import { generateBillHTML } from '../utils/printUtils';
+import Pagination from '../components/Pagination';
+import Dropdown from '../components/Dropdown';
 
 const statusColors = {
   pending: { bg: '#fff3e0', color: '#f57c00', label: 'Pending' },
@@ -21,34 +24,89 @@ const paymentColors = {
 };
 
 export default function OrderHistory() {
-  const { restaurant } = useAuth();
+  const { activeBranch } = useBranch();
   const [orders, setOrders] = useState([]);
   const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('today');
+  const [waiterFilter, setWaiterFilter] = useState('all');
+  const [kitchenFilter, setKitchenFilter] = useState('all');
+  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
+  
   const [selectedOrder, setSelectedOrder] = useState(null);
+  
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
-    if (restaurant?._id) loadOrders();
-  }, [restaurant]);
+    if (activeBranch?._id) loadOrders();
+  }, [activeBranch]);
 
   useEffect(() => {
     let result = [...orders];
+    
+    // Status Filter
     if (statusFilter !== 'all') result = result.filter(o => o.status === statusFilter);
+    
+    // Search Filter
     if (search) result = result.filter(o =>
       o.orderNumber?.toString().includes(search) ||
       o.customerId?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      o.tableId?.tableNumber?.includes(search)
+      o.tableId?.tableNumber?.toString().includes(search)
     );
+    
+    // Waiter Filter
+    if (waiterFilter !== 'all') {
+      result = result.filter(o => (o.tableId?.assignedWaiter?.name || o.createdBy?.name) === waiterFilter);
+    }
+    
+    // Kitchen Filter
+    if (kitchenFilter !== 'all') {
+      result = result.filter(o => o.assignedTo?.name === kitchenFilter);
+    }
+    
+    // Date Filter
+    const now = new Date();
+    if (dateFilter === 'today') {
+      const todayStr = now.toDateString();
+      result = result.filter(o => new Date(o.createdAt).toDateString() === todayStr);
+    } else if (dateFilter === 'week') {
+      const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      result = result.filter(o => new Date(o.createdAt) >= weekAgo);
+    } else if (dateFilter === 'month') {
+      const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      result = result.filter(o => new Date(o.createdAt) >= monthAgo);
+    } else if (dateFilter === 'year') {
+      const yearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+      result = result.filter(o => new Date(o.createdAt) >= yearAgo);
+    } else if (dateFilter === 'custom' && customDateRange.start && customDateRange.end) {
+      const start = new Date(customDateRange.start);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(customDateRange.end);
+      end.setHours(23, 59, 59, 999);
+      result = result.filter(o => {
+        const orderDate = new Date(o.createdAt);
+        return orderDate >= start && orderDate <= end;
+      });
+    }
+
     setFiltered(result);
-  }, [orders, search, statusFilter]);
+    setCurrentPage(1);
+  }, [orders, search, statusFilter, dateFilter, waiterFilter, kitchenFilter, customDateRange]);
+
+  const paginatedData = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const loadOrders = async () => {
     setLoading(true);
-    const res = await api.getOrderHistory(restaurant._id);
-    if (res.success) setOrders(res.data);
-    else toast.error('Failed to load order history');
+    try {
+      const res = await api.getOrderHistory(activeBranch._id);
+      if (res.success) setOrders(res.data);
+      else toast.error(res.message || 'Failed to load order history');
+    } catch (e) {
+      toast.error('Error loading history');
+    }
     setLoading(false);
   };
 
@@ -65,24 +123,72 @@ export default function OrderHistory() {
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
           <HiOutlineSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input className="input" placeholder="Search by order#, customer, table…" value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft: 36 }} />
+          <input className="input" placeholder="Search by order#, customer, table…" value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft: 36, height: 38 }} />
         </div>
-        <select className="input" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ maxWidth: 180 }}>
-          <option value="all">All Statuses</option>
-          {Object.entries(statusColors).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
+        
+        <Dropdown
+          value={dateFilter}
+          onChange={setDateFilter}
+          options={[
+            { value: 'today', label: 'Today' },
+            { value: 'week', label: 'This Week' },
+            { value: 'month', label: 'This Month' },
+            { value: 'year', label: 'This Year' },
+            { value: 'all', label: 'All Time' },
+            { value: 'custom', label: 'Custom Range' }
+          ]}
+          style={{ width: 140, height: 38 }}
+        />
+        
+        {dateFilter === 'custom' && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+            <span style={{ color: 'var(--text-muted)' }}>to</span>
+            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+          </div>
+        )}
+
+        <Dropdown
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            ...Object.entries(statusColors).map(([k, v]) => ({ value: k, label: v.label }))
+          ]}
+          style={{ width: 140, height: 38 }}
+        />
+        
+        <Dropdown
+          value={waiterFilter}
+          onChange={setWaiterFilter}
+          options={[
+            { value: 'all', label: 'All Waiters' },
+            ...Array.from(new Set(orders.map(o => o.tableId?.assignedWaiter?.name || o.createdBy?.name).filter(Boolean))).map(w => ({ value: w, label: w }))
+          ]}
+          style={{ width: 140, height: 38 }}
+        />
+        
+        <Dropdown
+          value={kitchenFilter}
+          onChange={setKitchenFilter}
+          options={[
+            { value: 'all', label: 'All Kitchens' },
+            ...Array.from(new Set(orders.map(o => o.assignedTo?.name).filter(Boolean))).map(k => ({ value: k, label: k }))
+          ]}
+          style={{ width: 140, height: 38 }}
+        />
       </div>
 
       {/* Summary Row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 24 }}>
         {[
-          { label: 'Total', val: orders.length, color: '#6c5ce7' },
-          { label: 'Completed', val: orders.filter(o => o.status === 'completed').length, color: '#00b894' },
-          { label: 'Cancelled', val: orders.filter(o => o.status === 'cancelled').length, color: '#d63031' },
-          { label: 'Revenue', val: `₹${orders.filter(o => o.status === 'completed').reduce((s, o) => s + o.total, 0).toFixed(0)}`, color: '#fdcb6e' },
+          { label: 'Total Orders', val: filtered.length, color: '#6c5ce7' },
+          { label: 'Completed', val: filtered.filter(o => o.status === 'completed').length, color: '#00b894' },
+          { label: 'Cancelled', val: filtered.filter(o => o.status === 'cancelled').length, color: '#d63031' },
+          { label: 'Revenue', val: `₹${filtered.filter(o => o.status === 'completed').reduce((s, o) => s + o.total, 0).toFixed(0)}`, color: '#fdcb6e' },
         ].map((s, i) => (
           <div key={i} className="glass-card" style={{ padding: '16px 20px', borderLeft: `3px solid ${s.color}` }}>
             <div style={{ fontSize: '1.4rem', fontWeight: 800, color: s.color }}>{s.val}</div>
@@ -111,7 +217,7 @@ export default function OrderHistory() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(order => {
+                {paginatedData.map(order => {
                   const sc = statusColors[order.status] || statusColors.pending;
                   const pc = paymentColors[order.paymentStatus] || paymentColors.pending;
                   return (
@@ -144,7 +250,10 @@ export default function OrderHistory() {
                         <span style={{ background: sc.bg, color: sc.color, padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>{sc.label}</span>
                       </td>
                       <td style={{ padding: '14px 16px' }}>
-                        <span style={{ background: pc.bg, color: pc.color, padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600 }}>{order.paymentStatus || 'pending'}</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <span style={{ background: pc.bg, color: pc.color, padding: '4px 10px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600, width: 'fit-content' }}>{order.paymentStatus || 'pending'}</span>
+                          {order.paymentMethod && <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>{order.paymentMethod === 'split' ? '🔀 SPLIT' : order.paymentMethod}</span>}
+                        </div>
                       </td>
                       <td style={{ padding: '14px 16px', fontSize: '0.8rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{fmtDate(order.createdAt)}</td>
                       <td style={{ padding: '14px 16px' }}>
@@ -157,6 +266,12 @@ export default function OrderHistory() {
                 })}
               </tbody>
             </table>
+            <Pagination 
+              currentPage={currentPage}
+              totalItems={filtered.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+            />
           </div>
         )}
       </div>
@@ -211,6 +326,18 @@ export default function OrderHistory() {
               {selectedOrder.serviceCharge > 0 && <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Service</span><span>₹{selectedOrder.serviceCharge?.toFixed(0)}</span></div>}
               {selectedOrder.discount > 0 && <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: '#00b894' }}>Discount</span><span style={{ color: '#00b894' }}>- ₹{selectedOrder.discount?.toFixed(0)}</span></div>}
               <div className="flex-between" style={{ paddingTop: 8, borderTop: '1px solid var(--glass-border)', fontWeight: 700, fontSize: '1.1rem' }}><span>Total</span><span>₹{selectedOrder.total?.toFixed(0)}</span></div>
+
+              {selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0 && (
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--glass-border)' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>SPLIT PAYMENTS</div>
+                  {selectedOrder.splitPayments.map((split, i) => (
+                    <div key={i} className="flex-between" style={{ fontSize: '0.85rem', marginBottom: 4 }}>
+                      <span style={{ textTransform: 'uppercase' }}>{split.method}</span>
+                      <span style={{ fontWeight: 600 }}>₹{split.amount?.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Actions */}
@@ -250,7 +377,16 @@ export default function OrderHistory() {
                     text += `\nSubtotal: ₹${selectedOrder.subtotal?.toFixed(2)}`;
                     text += `\nCGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
                     text += `\nSGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
-                    text += `\n*Total: ₹${selectedOrder.total?.toFixed(2)}*\n\nThank you for visiting!`;
+                    text += `\n*Total: ₹${selectedOrder.total?.toFixed(2)}*\n`;
+                    if (selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0) {
+                      text += `\n*Payment Breakdown:*\n`;
+                      selectedOrder.splitPayments.forEach(sp => {
+                        text += `• ${sp.method.toUpperCase()}: ₹${sp.amount.toFixed(2)}\n`;
+                      });
+                    } else if (selectedOrder.paymentMethod) {
+                      text += `\nPaid via ${selectedOrder.paymentMethod.toUpperCase()}\n`;
+                    }
+                    text += `\nThank you for visiting!`;
 
                     const encodedText = encodeURIComponent(text);
                     window.open(`https://wa.me/91${selectedOrder.customerId.phone.replace(/\D/g, '')}?text=${encodedText}`, '_blank');

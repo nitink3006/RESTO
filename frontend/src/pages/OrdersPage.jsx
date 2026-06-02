@@ -2,10 +2,13 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { generateBillHTML } from '../utils/printUtils';
+import Dropdown from '../components/Dropdown';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { HiOutlineX, HiOutlineCash, HiOutlineRefresh } from 'react-icons/hi';
+import { HiOutlineX, HiOutlineCash, HiOutlineRefresh, HiOutlineSearch } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
+import SplitBillModal from '../components/SplitBillModal';
+import Pagination from '../components/Pagination';
 
 export default function OrdersPage() {
   const { user } = useAuth();
@@ -13,7 +16,14 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [splitBillOrder, setSplitBillOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  
+  const [search, setSearch] = useState('');
+  const [waiterFilter, setWaiterFilter] = useState('all');
+  const [kitchenFilter, setKitchenFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 12;
 
   const { socket } = useSocket();
 
@@ -62,7 +72,38 @@ export default function OrdersPage() {
     if (res.success) { toast.success('Payment recorded!'); loadOrders(); setSelectedOrder(null); }
   };
 
-  const filtered = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+  const handleSplitPaymentSave = async (splits) => {
+    const res = await api.updatePayment(splitBillOrder._id, { 
+      paymentStatus: 'paid', 
+      paymentMethod: 'split',
+      splitPayments: splits 
+    });
+    if (res.success) { 
+      toast.success('Split payment recorded!'); 
+      loadOrders(); 
+      setSplitBillOrder(null); 
+      setSelectedOrder(null); 
+    }
+  };
+
+  const filteredByStatus = filter === 'all' ? orders : orders.filter(o => o.status === filter);
+  
+  let filtered = filteredByStatus.filter(o => 
+    o.orderNumber?.toString().includes(search) || 
+    (o.tableId?.tableNumber && o.tableId.tableNumber.toString().includes(search)) ||
+    (o.customerId?.name && o.customerId.name.toLowerCase().includes(search.toLowerCase())) ||
+    (o.customerId?.phone && o.customerId.phone.includes(search))
+  );
+
+  if (waiterFilter !== 'all') {
+    filtered = filtered.filter(o => (o.tableId?.assignedWaiter?.name || o.createdBy?.name) === waiterFilter);
+  }
+  
+  if (kitchenFilter !== 'all') {
+    filtered = filtered.filter(o => o.assignedTo?.name === kitchenFilter);
+  }
+
+  const paginatedOrders = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const statusColors = {
     pending: { bg: 'var(--warning-bg)', color: 'var(--warning)' },
@@ -78,12 +119,42 @@ export default function OrdersPage() {
 
   return (
     <div className="animate-fadeIn">
-      <div className="flex-between" style={{ marginBottom: 24 }}>
+      <div className="flex-between" style={{ marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 className="page-title">Orders</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{orders.length} total orders today</p>
         </div>
-        <button className="btn btn-secondary" onClick={loadOrders}><HiOutlineRefresh /> Refresh</button>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: 250 }}>
+            <HiOutlineSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input 
+              className="input" 
+              placeholder="Search by order#, table, name..." 
+              value={search} 
+              onChange={e => { setSearch(e.target.value); setCurrentPage(1); }} 
+              style={{ paddingLeft: 36, height: 38 }} 
+            />
+          </div>
+          <Dropdown
+            value={waiterFilter}
+            onChange={setWaiterFilter}
+            options={[
+              { value: 'all', label: 'All Waiters' },
+              ...Array.from(new Set(orders.map(o => o.tableId?.assignedWaiter?.name || o.createdBy?.name).filter(Boolean))).map(w => ({ value: w, label: w }))
+            ]}
+            style={{ width: 140, height: 38 }}
+          />
+          <Dropdown
+            value={kitchenFilter}
+            onChange={setKitchenFilter}
+            options={[
+              { value: 'all', label: 'All Kitchens' },
+              ...Array.from(new Set(orders.map(o => o.assignedTo?.name).filter(Boolean))).map(k => ({ value: k, label: k }))
+            ]}
+            style={{ width: 140, height: 38 }}
+          />
+          <button className="btn btn-secondary" onClick={loadOrders}><HiOutlineRefresh /> Refresh</button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -97,8 +168,8 @@ export default function OrdersPage() {
       </div>
 
       {/* Orders Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: 16 }}>
-        {filtered.map(order => {
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
+        {paginatedOrders.map(order => {
           const sc = statusColors[order.status] || statusColors.pending;
           return (
             <div key={order._id} className="glass-card" style={{ padding: 20, cursor: 'pointer' }}
@@ -130,6 +201,11 @@ export default function OrdersPage() {
                     💁‍♂️ {order.tableId?.assignedWaiter?.name?.split(' ')[0] || order.createdBy?.name?.split(' ')[0]}
                   </span>
                 )}
+                {order.estimatedPrepTime > 0 && !['served', 'completed', 'cancelled'].includes(order.status) && (
+                  <span className="badge" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.65rem', whiteSpace: 'nowrap', padding: '2px 6px' }}>
+                    ⏱️ ~{order.estimatedPrepTime}m
+                  </span>
+                )}
               </div>
 
               {/* Items */}
@@ -149,14 +225,33 @@ export default function OrdersPage() {
               {/* Total & Payment */}
               <div className="flex-between" style={{ paddingTop: 12, borderTop: '1px solid var(--glass-border)' }}>
                 <span style={{ fontSize: '1.1rem', fontWeight: 700 }}>₹{order.total?.toFixed(0)}</span>
-                <span className={`badge ${order.paymentStatus === 'paid' ? 'badge-success' : 'badge-warning'}`}>
-                  {order.paymentStatus === 'paid' ? '✓ Paid' : 'Unpaid'}
-                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {order.paymentMethod && order.paymentMethod !== '' && (
+                    <span style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>{order.paymentMethod === 'split' ? '🔀 SPLIT' : order.paymentMethod}</span>
+                  )}
+                  <span className={`badge ${order.paymentStatus === 'paid' ? 'badge-success' : 'badge-warning'}`}>
+                    {order.paymentStatus === 'paid' ? '✓ Paid' : 'Unpaid'}
+                  </span>
+                </div>
               </div>
             </div>
           );
         })}
+        {paginatedOrders.length === 0 && (
+          <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+            No orders match your search.
+          </div>
+        )}
       </div>
+
+      {filtered.length > 0 && (
+        <Pagination 
+          currentPage={currentPage}
+          totalItems={filtered.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+        />
+      )}
 
       {filtered.length === 0 && (
         <div className="empty-state">
@@ -188,6 +283,7 @@ export default function OrdersPage() {
                 {selectedOrder.tableId && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>TABLE</span><br/><span style={{ fontWeight: 600 }}>T-{selectedOrder.tableId.tableNumber || selectedOrder.tableId}</span></div>}
                 {selectedOrder.assignedTo && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>KITCHEN</span><br/><span style={{ fontWeight: 600, color: 'var(--accent)' }}>👨‍🍳 {selectedOrder.assignedTo.name}</span></div>}
                 {(selectedOrder.tableId?.assignedWaiter || selectedOrder.createdBy) && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>WAITER</span><br/><span style={{ fontWeight: 600, color: '#ff6b35' }}>💁‍♂️ {selectedOrder.tableId?.assignedWaiter?.name || selectedOrder.createdBy?.name}</span></div>}
+                {selectedOrder.estimatedPrepTime > 0 && <div><span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>ETA</span><br/><span style={{ fontWeight: 600 }}>⏱️ ~{selectedOrder.estimatedPrepTime}m</span></div>}
               </div>
             </div>
 
@@ -214,7 +310,20 @@ export default function OrdersPage() {
               <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>CGST</span><span>₹{(selectedOrder.taxAmount / 2).toFixed(2)}</span></div>
               <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>SGST</span><span>₹{(selectedOrder.taxAmount / 2).toFixed(2)}</span></div>
               {selectedOrder.serviceCharge > 0 && <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: 'var(--text-secondary)' }}>Service</span><span>₹{selectedOrder.serviceCharge?.toFixed(0)}</span></div>}
+              {selectedOrder.discount > 0 && <div className="flex-between" style={{ marginBottom: 6 }}><span style={{ color: '#00b894' }}>Discount</span><span style={{ color: '#00b894' }}>- ₹{selectedOrder.discount?.toFixed(0)}</span></div>}
               <div className="flex-between" style={{ paddingTop: 8, borderTop: '1px solid var(--glass-border)', fontWeight: 700, fontSize: '1.1rem' }}><span>Total</span><span>₹{selectedOrder.total?.toFixed(0)}</span></div>
+              
+              {selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0 && (
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px dashed var(--glass-border)' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>SPLIT PAYMENTS</div>
+                  {selectedOrder.splitPayments.map((split, i) => (
+                    <div key={i} className="flex-between" style={{ fontSize: '0.85rem', marginBottom: 4 }}>
+                      <span style={{ textTransform: 'uppercase' }}>{split.method}</span>
+                      <span style={{ fontWeight: 600 }}>₹{split.amount?.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Actions */}
@@ -236,6 +345,7 @@ export default function OrdersPage() {
                   <button className="btn btn-success btn-sm" onClick={() => handlePayment(selectedOrder._id, 'cash')}><HiOutlineCash /> Cash</button>
                   <button className="btn btn-success btn-sm" onClick={() => handlePayment(selectedOrder._id, 'upi')}>📱 UPI</button>
                   <button className="btn btn-success btn-sm" onClick={() => handlePayment(selectedOrder._id, 'card')}>💳 Card</button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => setSplitBillOrder(selectedOrder)}>🔀 Split Bill</button>
                 </>
               )}
 
@@ -274,7 +384,16 @@ export default function OrdersPage() {
                     text += `\nSubtotal: ₹${selectedOrder.subtotal?.toFixed(2)}`;
                     text += `\nCGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
                     text += `\nSGST: ₹${(selectedOrder.taxAmount / 2).toFixed(2)}`;
-                    text += `\n*Total: ₹${selectedOrder.total?.toFixed(2)}*\n\nThank you for visiting!`;
+                    text += `\n*Total: ₹${selectedOrder.total?.toFixed(2)}*\n`;
+                    if (selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0) {
+                      text += `\n*Payment Breakdown:*\n`;
+                      selectedOrder.splitPayments.forEach(sp => {
+                        text += `• ${sp.method.toUpperCase()}: ₹${sp.amount.toFixed(2)}\n`;
+                      });
+                    } else if (selectedOrder.paymentMethod) {
+                      text += `\nPaid via ${selectedOrder.paymentMethod.toUpperCase()}\n`;
+                    }
+                    text += `\nThank you for visiting!`;
 
                     const encodedText = encodeURIComponent(text);
                     window.open(`https://wa.me/91${selectedOrder.customerId.phone.replace(/\D/g, '')}?text=${encodedText}`, '_blank');
@@ -287,6 +406,14 @@ export default function OrdersPage() {
             </div>
           </div>
         </div>
+      )}
+      {/* Split Bill Modal */}
+      {splitBillOrder && (
+        <SplitBillModal 
+          order={splitBillOrder} 
+          onSave={handleSplitPaymentSave} 
+          onClose={() => setSplitBillOrder(null)} 
+        />
       )}
     </div>
   );

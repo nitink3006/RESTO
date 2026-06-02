@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineEye, HiOutlineEyeOff, HiOutlineX, HiOutlineStar, HiOutlineSparkles, HiOutlineInformationCircle } from 'react-icons/hi';
+import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineEye, HiOutlineEyeOff, HiOutlineX, HiOutlineStar, HiOutlineSparkles, HiOutlineInformationCircle, HiOutlineClipboardList, HiOutlineSearch } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
+import Pagination from '../components/Pagination';
 
 export default function MenuManagement() {
   const { user, restaurant } = useAuth();
@@ -14,9 +15,11 @@ export default function MenuManagement() {
   const [combos, setCombos] = useState([]);
   const [coupons, setCoupons] = useState([]);
   const [activeTab, setActiveTab] = useState('items');
+  const [inventory, setInventory] = useState([]);
   const [showModal, setShowModal] = useState(null);
   const [editData, setEditData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   const { socket } = useSocket();
 
@@ -33,17 +36,31 @@ export default function MenuManagement() {
   }, [socket, activeBranch]);
 
   const loadData = async () => {
-    const [catRes, itemRes, comboRes, couponRes] = await Promise.all([
+    const [catRes, itemRes, comboRes, couponRes, invRes] = await Promise.all([
       api.getCategories(activeBranch._id),
       api.getMenuItems(activeBranch._id),
       api.getCombos(activeBranch._id),
-      api.getCoupons(activeBranch._id)
+      api.getCoupons(activeBranch._id),
+      api.getInventory(activeBranch._id)
     ]);
     if (catRes.success) setCategories(catRes.data);
     if (itemRes.success) setItems(itemRes.data);
     if (comboRes.success) setCombos(comboRes.data);
     if (couponRes.success) setCoupons(couponRes.data);
+    if (invRes?.success) setInventory(invRes.data);
     setLoading(false);
+  };
+
+  const handleSaveRecipe = async (menuItemId, recipe) => {
+    const res = await api.updateRecipe(menuItemId, recipe);
+    if (res.success) {
+      toast.success('Recipe saved! Stock will deduct automatically on sale.');
+      loadData();
+      setShowModal(null);
+      setEditData(null);
+    } else {
+      toast.error(res.message || 'Failed to save recipe');
+    }
   };
 
   const handleSaveCategory = async (data) => {
@@ -132,6 +149,17 @@ export default function MenuManagement() {
           <h1 className="page-title">Menu Management</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{categories.length} categories • {items.length} items</p>
         </div>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: 250 }}>
+            <HiOutlineSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input 
+              className="input" 
+              placeholder="Search items, combos..." 
+              value={search} 
+              onChange={e => setSearch(e.target.value)} 
+              style={{ paddingLeft: 36 }} 
+            />
+          </div>
         {['owner', 'manager'].includes(user?.role) && (
           <div className="flex gap-2">
             <button className="btn btn-secondary" onClick={() => { setEditData(null); setShowModal('category'); }}>
@@ -148,6 +176,7 @@ export default function MenuManagement() {
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -165,7 +194,7 @@ export default function MenuManagement() {
       {activeTab === 'items' && (
         <div>
           {categories.map(cat => {
-            const catItems = items.filter(i => i.categoryId?._id === cat._id || i.categoryId === cat._id);
+            const catItems = items.filter(i => (i.categoryId?._id === cat._id || i.categoryId === cat._id) && i.name.toLowerCase().includes(search.toLowerCase()));
             if (catItems.length === 0) return null;
             return (
               <div key={cat._id} style={{ marginBottom: 32 }}>
@@ -211,6 +240,9 @@ export default function MenuManagement() {
                                     </button>
                                     <button className="btn-icon btn-ghost sm" onClick={() => handleToggle(item._id)} title={item.isAvailable ? 'Hide' : 'Show'}>
                                       {item.isAvailable ? <HiOutlineEye size={16} /> : <HiOutlineEyeOff size={16} />}
+                                    </button>
+                                    <button className="btn-icon btn-ghost sm" onClick={() => { setEditData(item); setShowModal('recipe'); }} title="Manage Recipe" style={{ color: 'var(--success)' }}>
+                                      <HiOutlineClipboardList size={16} />
                                     </button>
                                   </>
                                 )}
@@ -301,7 +333,7 @@ export default function MenuManagement() {
 
       {activeTab === 'categories' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 16 }}>
-          {categories.map(cat => (
+          {categories.filter(c => c.name.toLowerCase().includes(search.toLowerCase())).map(cat => (
             <div key={cat._id} className="glass-card" style={{ padding: 20 }}>
               <div className="flex-between">
                 <h4 style={{ fontWeight: 600 }}>{cat.name}</h4>
@@ -382,6 +414,87 @@ export default function MenuManagement() {
 
       {/* Coupon Modal */}
       {showModal === 'coupon' && <CouponModal data={editData} onSave={handleSaveCoupon} onClose={() => { setShowModal(null); setEditData(null); }} />}
+
+      {/* Recipe Modal */}
+      {showModal === 'recipe' && <RecipeModal data={editData} inventory={inventory} onSave={handleSaveRecipe} onClose={() => { setShowModal(null); setEditData(null); }} />}
+    </div>
+  );
+}
+
+function RecipeModal({ data, inventory, onSave, onClose }) {
+  const [recipe, setRecipe] = useState(data?.recipe || []);
+
+  const handleAddItem = (invId) => {
+    if (recipe.find(r => r.inventoryItemId === invId)) return;
+    setRecipe([...recipe, { inventoryItemId: invId, quantityRequired: 1 }]);
+  };
+
+  const handleUpdateQuantity = (idx, qty) => {
+    const updated = [...recipe];
+    updated[idx].quantityRequired = qty;
+    setRecipe(updated);
+  };
+
+  const handleRemove = (idx) => {
+    setRecipe(recipe.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+        <div className="modal-header">
+          <h3 className="modal-title">Recipe: {data?.name}</h3>
+          <button className="btn-icon btn-ghost sm" onClick={onClose}><HiOutlineX /></button>
+        </div>
+        <div style={{ padding: 20 }}>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 20 }}>
+            Map raw materials to this item. When this item is sold, the inventory stock will automatically deduct.
+          </p>
+          
+          <div style={{ marginBottom: 20 }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: 8, color: 'var(--text-primary)' }}>Select Raw Material to Add</label>
+            <select className="input" onChange={e => { if (e.target.value) handleAddItem(e.target.value); e.target.value = ''; }} style={{ width: '100%' }}>
+              <option value="">-- Choose from Inventory --</option>
+              {inventory.map(inv => (
+                <option key={inv._id} value={inv._id}>{inv.name} ({inv.unit})</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ background: 'var(--bg-secondary)', borderRadius: 12, padding: 16, border: '1px solid var(--glass-border-dark)', minHeight: 150 }}>
+            {recipe.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem', padding: 20 }}>No raw materials added yet.</div>
+            ) : (
+              recipe.map((r, idx) => {
+                const invItem = inventory.find(i => i._id === r.inventoryItemId) || {};
+                return (
+                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                    <div style={{ flex: 1, fontWeight: 600 }}>{invItem.name || 'Unknown Item'}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input 
+                        type="number" 
+                        step="0.01"
+                        className="input" 
+                        style={{ width: 80, padding: '6px 10px' }} 
+                        value={r.quantityRequired} 
+                        onChange={e => handleUpdateQuantity(idx, Number(e.target.value))} 
+                      />
+                      <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', width: 30 }}>{invItem.unit}</span>
+                    </div>
+                    <button className="btn-icon btn-ghost sm" onClick={() => handleRemove(idx)} style={{ color: 'var(--danger)' }}>
+                      <HiOutlineTrash size={16} />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <button className="btn btn-primary" onClick={() => onSave(data._id, recipe)} style={{ width: '100%', marginTop: 24 }}>
+            Save Recipe Engine
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
-import { HiOutlinePlus, HiOutlineX, HiOutlineCheck } from 'react-icons/hi';
+import { HiOutlinePlus, HiOutlineX, HiOutlineCheck, HiOutlineSearch } from 'react-icons/hi';
 
 export default function StaffManagement() {
   const { user } = useAuth();
@@ -13,6 +13,7 @@ export default function StaffManagement() {
   const [loading, setLoading] = useState(true);
   const [tables, setTables] = useState([]);
   const [assignModalData, setAssignModalData] = useState(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => { if (activeBranch?._id) loadData(); }, [activeBranch]);
 
@@ -50,8 +51,14 @@ export default function StaffManagement() {
 
   if (loading) return <div className="flex-center" style={{ padding: 60 }}><div className="resto-loader"></div></div>;
 
-  const frontOfHouse = staff.filter(s => s.role !== 'kitchen');
-  const kitchenTeam = staff.filter(s => s.role === 'kitchen');
+  const filteredStaff = staff.filter(s => 
+    s.name.toLowerCase().includes(search.toLowerCase()) || 
+    s.email.toLowerCase().includes(search.toLowerCase()) || 
+    (s.phone && s.phone.includes(search))
+  );
+
+  const frontOfHouse = filteredStaff.filter(s => s.role !== 'kitchen');
+  const kitchenTeam = filteredStaff.filter(s => s.role === 'kitchen');
 
   const renderTable = (staffList, title, isKitchen) => (
     <div className="glass-card" style={{ overflow: 'hidden', marginBottom: 32 }}>
@@ -117,12 +124,26 @@ export default function StaffManagement() {
 
   return (
     <div className="animate-fadeIn">
-      <div className="flex-between" style={{ marginBottom: 32 }}>
+      <div className="flex-between" style={{ marginBottom: 24, flexWrap: 'wrap', gap: 16 }}>
         <div>
           <h1 className="page-title">Staff Management</h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>{staff.length} team members</p>
+          <p className="page-subtitle">Manage your team and their access</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowModal(true)}><HiOutlinePlus /> Add Staff</button>
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: 250 }}>
+            <HiOutlineSearch style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input 
+              className="input" 
+              placeholder="Search by name, email, phone..." 
+              value={search} 
+              onChange={e => setSearch(e.target.value)} 
+              style={{ paddingLeft: 36 }} 
+            />
+          </div>
+          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+            <HiOutlinePlus /> Add Staff Member
+          </button>
+        </div>
       </div>
 
       {renderTable(frontOfHouse, 'Waiters & Service Staff', false)}

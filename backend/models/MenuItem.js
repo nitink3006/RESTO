@@ -22,6 +22,10 @@ const menuItemSchema = new mongoose.Schema({
       price: { type: Number, default: 0 }
     }]
   }],
+  recipe: [{
+    inventoryItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'InventoryItem' },
+    quantityRequired: { type: Number, required: true } // Quantity in the unit of the inventory item
+  }],
   ingredients: [{ type: String }],
   allergens: [{ type: String }],
   pairsWith: [{ type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem' }],

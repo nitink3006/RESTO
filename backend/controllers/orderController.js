@@ -110,6 +110,7 @@ exports.createOrder = async (req, res) => {
     let subtotal = 0;
     const orderItems = [];
     const initialItemStatus = status === 'completed' ? 'served' : 'pending';
+    let estimatedPrepTime = 0;
     
     for (const item of items) {
       const menuItem = await MenuItem.findById(item.menuItemId);
@@ -118,6 +119,11 @@ exports.createOrder = async (req, res) => {
       let custTotal = 0;
       if (item.customizations) custTotal = item.customizations.reduce((s, c) => s + (c.price || 0), 0);
       subtotal += (itemPrice + custTotal) * item.quantity;
+      
+      if (menuItem.preparationTime > estimatedPrepTime) {
+        estimatedPrepTime = menuItem.preparationTime;
+      }
+      
       orderItems.push({
         menuItemId: menuItem._id, name: menuItem.name, price: itemPrice,
         quantity: item.quantity, customizations: item.customizations || [],
@@ -140,6 +146,18 @@ exports.createOrder = async (req, res) => {
         if (coupon.discountType === 'percentage' && coupon.maxDiscount > 0 && discount > coupon.maxDiscount) discount = coupon.maxDiscount;
         coupon.usedCount += 1;
         await coupon.save();
+      }
+    }
+
+    // Loyalty Points Redemption
+    let redeemedPoints = 0;
+    if (req.body.redeemPoints && customer) {
+      const custDoc = await Customer.findById(customer._id);
+      if (custDoc && custDoc.loyaltyPoints >= req.body.redeemPoints) {
+        redeemedPoints = req.body.redeemPoints;
+        discount += redeemedPoints; // 1 point = 1 Rupee discount
+        custDoc.loyaltyPoints -= redeemedPoints;
+        await custDoc.save();
       }
     }
 
@@ -171,7 +189,7 @@ exports.createOrder = async (req, res) => {
       paymentMethod: paymentMethod || '',
       waiterNotes: waiterNotes || '', 
       createdBy,
-      estimatedPrepTime: 15,
+      estimatedPrepTime: estimatedPrepTime || 15,
       assignedTo: assignedTo,
       assignedAt: assignedTo ? new Date() : null
     });
@@ -327,6 +345,9 @@ exports.updatePayment = async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     order.paymentStatus = req.body.paymentStatus;
     order.paymentMethod = req.body.paymentMethod || order.paymentMethod;
+    if (req.body.splitPayments) {
+      order.splitPayments = req.body.splitPayments;
+    }
     if (req.body.paymentStatus === 'paid') {
       order.status = 'completed';
       if (order.tableId) {
@@ -335,7 +356,36 @@ exports.updatePayment = async (req, res) => {
       }
       if (order.customerId) {
         const cust = await Customer.findById(order.customerId);
-        if (cust) { cust.loyaltyPoints += Math.floor(order.total); cust.totalSpent += order.total; await cust.save(); }
+        if (cust) { 
+          // Loyalty logic: 1 point per ₹100 spent
+          cust.loyaltyPoints += Math.floor(order.total / 100); 
+          cust.totalSpent += order.total; 
+          await cust.save(); 
+        }
+      }
+
+      // Inventory Auto-Deduction Engine (Recipe Management)
+      const MenuItem = require('../models/MenuItem');
+      const InventoryItem = require('../models/InventoryItem');
+      for (const item of order.items) {
+        const menuItem = await MenuItem.findById(item.menuItemId);
+        if (menuItem && menuItem.recipe && menuItem.recipe.length > 0) {
+          for (const recipeItem of menuItem.recipe) {
+            if (recipeItem.inventoryItemId) {
+              const updatedInv = await InventoryItem.findByIdAndUpdate(recipeItem.inventoryItemId, {
+                $inc: { currentStock: -(recipeItem.quantityRequired * item.quantity) }
+              }, { new: true });
+              if (updatedInv && updatedInv.currentStock <= updatedInv.lowStockAlert) {
+                sendNotification(order.restaurantId, req.io, {
+                  message: `Low Stock Alert: ${updatedInv.name} is running low (${updatedInv.currentStock} ${updatedInv.unit} left)`,
+                  type: 'alert',
+                  targetRoles: ['owner', 'manager'],
+                  link: '/inventory'
+                });
+              }
+            }
+          }
+        }
       }
     }
     await order.save();
@@ -447,27 +497,39 @@ exports.addItemsToOrder = async (req, res) => {
 exports.getAnalytics = async (req, res) => {
   try {
     const { restaurantId } = req.params;
-    const allOrders = await Order.find({ restaurantId }).sort('-createdAt');
+    const { startDate, endDate } = req.query;
+    
+    let query = { restaurantId };
+    if (startDate && endDate) {
+      const start = new Date(startDate);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt = { $gte: start, $lte: end };
+    }
+    
+    const allOrders = await Order.find(query).sort('-createdAt');
 
     const completed = allOrders.filter(o => o.status === 'completed');
     const totalRevenue = completed.reduce((s, o) => s + o.total, 0);
     const totalOrders = allOrders.length;
 
-    // Revenue by day (last 7 days)
-    const today = new Date();
-    const revenueByDay = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      d.setHours(0,0,0,0);
-      const dEnd = new Date(d); dEnd.setHours(23,59,59,999);
-      const dayOrders = completed.filter(o => o.createdAt >= d && o.createdAt <= dEnd);
-      revenueByDay.push({
-        date: d.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' }),
-        revenue: dayOrders.reduce((s, o) => s + o.total, 0),
-        count: dayOrders.length
-      });
+    // Group revenue by date based on the orders fetched
+    const revenueMap = {};
+    for (const o of completed) {
+      const dateStr = new Date(o.createdAt).toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+      if (!revenueMap[dateStr]) {
+        revenueMap[dateStr] = { date: dateStr, revenue: 0, count: 0, rawDate: new Date(o.createdAt).setHours(0, 0, 0, 0) };
+      }
+      revenueMap[dateStr].revenue += o.total;
+      revenueMap[dateStr].count += 1;
     }
+    
+    const revenueByDay = Object.values(revenueMap).sort((a, b) => a.rawDate - b.rawDate).map(d => ({
+      date: d.date,
+      revenue: d.revenue,
+      count: d.count
+    }));
 
     // Top selling items
     const itemMap = {};

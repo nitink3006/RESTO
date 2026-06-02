@@ -20,6 +20,9 @@ import OrderHistory from './pages/OrderHistory';
 import Analytics from './pages/Analytics';
 import ManualInvoice from './pages/ManualInvoice';
 import KitchenBoard from './pages/KitchenBoard';
+import Expenses from './pages/Expenses';
+import CRM from './pages/CRM';
+import Inventory from './pages/Inventory';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Analytics as VercelAnalytics } from '@vercel/analytics/react';
 import './index.css';
@@ -63,6 +66,9 @@ function AppRoutes() {
         <Route path="history" element={['owner', 'manager'].includes(user?.role) ? <OrderHistory /> : <Navigate to="/" />} />
         <Route path="analytics" element={['owner', 'manager'].includes(user?.role) ? <Analytics /> : <Navigate to="/" />} />
         <Route path="invoices" element={['owner', 'manager'].includes(user?.role) ? <ManualInvoice /> : <Navigate to="/" />} />
+        <Route path="expenses" element={['owner', 'manager'].includes(user?.role) ? <Expenses /> : <Navigate to="/" />} />
+        <Route path="crm" element={['owner', 'manager'].includes(user?.role) ? <CRM /> : <Navigate to="/" />} />
+        <Route path="inventory" element={['owner', 'manager'].includes(user?.role) ? <Inventory /> : <Navigate to="/" />} />
       </Route>
     </Routes>
   );

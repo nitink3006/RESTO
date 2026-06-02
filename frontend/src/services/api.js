@@ -87,11 +87,26 @@ export const api = {
   getKitchenStaff: (rid) => fetch(`${API}/staff/${rid}/kitchen`, { headers: getHeaders() }).then(r => r.json()),
 
   // Analytics
-  getAnalytics: (rid) => fetch(`${API}/orders/${rid}/analytics`, { headers: getHeaders() }).then(r => r.json()),
+  getAnalytics: (rid, params = '') => fetch(`${API}/orders/${rid}/analytics${params}`, { headers: getHeaders() }).then(r => r.json()),
+  getCustomers: (rid) => fetch(`${API}/analytics/${rid}/customers`, { headers: getHeaders() }).then(r => r.json()),
+  getCustomerByPhone: (rid, phone) => fetch(`${API}/customers/${rid}/${phone}`).then(r => r.json()),
+
+  // Expenses
+  getExpenses: (rid) => fetch(`${API}/expenses/${rid}`, { headers: getHeaders() }).then(r => r.json()),
+  createExpense: (rid, data) => fetch(`${API}/expenses/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
+  deleteExpense: (id) => fetch(`${API}/expenses/${id}`, { method: 'DELETE', headers: getHeaders() }).then(r => r.json()),
 
   // Image upload
   uploadImage: (formData) => fetch(`${API}/upload`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: formData }).then(r => r.json()),
   
+  // Inventory
+  getInventory: (rid) => fetch(`${API}/inventory/${rid}`, { headers: getHeaders() }).then(r => r.json()),
+  addInventoryItem: (rid, data) => fetch(`${API}/inventory/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
+  updateInventoryItem: (itemId, data) => fetch(`${API}/inventory/item/${itemId}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
+  deleteInventoryItem: (itemId) => fetch(`${API}/inventory/item/${itemId}`, { method: 'DELETE', headers: getHeaders() }).then(r => r.json()),
+  restockInventoryItem: (itemId, data) => fetch(`${API}/inventory/restock/${itemId}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
+  updateRecipe: (menuItemId, recipe) => fetch(`${API}/inventory/recipe/${menuItemId}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify({ recipe }) }).then(r => r.json()),
+
   // Coupons
   getCoupons: (rid) => fetch(`${API}/coupons/${rid}`, { headers: getHeaders() }).then(r => r.json()),
   createCoupon: (rid, data) => fetch(`${API}/coupons/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),

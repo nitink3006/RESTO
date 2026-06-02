@@ -79,10 +79,10 @@ export default function Dashboard() {
   const safeStats = stats || { today: {}, last7Days: [], orderTypes: {}, recentOrders: [] };
 
   const statCards = [
-    { label: "Today's Revenue", value: `₹${(safeStats.today?.revenue || 0).toLocaleString()}`, icon: <HiOutlineCurrencyRupee />, color: 'var(--success)', bg: 'var(--success-bg)' },
-    { label: "Today's Orders", value: safeStats.today?.orders || 0, icon: <HiOutlineShoppingBag />, color: 'var(--accent)', bg: 'var(--accent-glow)' },
-    { label: 'Avg Order Value', value: `₹${Math.round(safeStats.today?.avgOrderValue || 0)}`, icon: <HiOutlineTrendingUp />, color: 'var(--warning)', bg: 'var(--warning-bg)' },
-    { label: 'Total Customers', value: safeStats.today?.customers || 0, icon: <HiOutlineUsers />, color: 'var(--info)', bg: 'var(--info-bg)' },
+    { label: "Gross Revenue", value: `₹${(safeStats.today?.revenue || 0).toLocaleString()}`, icon: <HiOutlineCurrencyRupee />, color: 'var(--success)', bg: 'var(--success-bg)' },
+    { label: "Today's Expenses", value: `₹${(safeStats.today?.expenses || 0).toLocaleString()}`, icon: <HiOutlineClipboardList />, color: 'var(--danger)', bg: 'rgba(239, 68, 68, 0.1)' },
+    { label: "Net Profit", value: `₹${(safeStats.today?.netProfit || 0).toLocaleString()}`, icon: <HiOutlineTrendingUp />, color: 'var(--accent)', bg: 'var(--accent-glow)' },
+    { label: "Today's Orders", value: safeStats.today?.orders || 0, icon: <HiOutlineShoppingBag />, color: 'var(--info)', bg: 'var(--info-bg)' },
   ];
 
   return (

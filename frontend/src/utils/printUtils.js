@@ -139,6 +139,22 @@ export const generateBillHTML = (order, restaurant) => {
       <span>Grand Total</span>
       <span>₹ ${grandTotal.toFixed(2)}</span>
     </div>
+    
+    ${order.paymentMethod === 'split' && order.splitPayments?.length > 0 ? `
+      <div style="margin-top: 10px; border-top: 1px dashed #000; padding-top: 5px;">
+        <div style="font-weight: bold; width: 100%; text-align: right; margin-bottom: 5px;">SPLIT PAYMENTS</div>
+        ${order.splitPayments.map(sp => `
+          <div>
+            <span style="text-transform: uppercase;">${sp.method}</span>
+            <span style="width: 50px;">₹ ${Number(sp.amount).toFixed(2)}</span>
+          </div>
+        `).join('')}
+      </div>
+    ` : order.paymentMethod ? `
+      <div style="margin-top: 10px;">
+        <span>Paid via ${order.paymentMethod.toUpperCase()}</span>
+      </div>
+    ` : ''}
   </div>
 
   <div class="footer">

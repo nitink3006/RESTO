@@ -1,6 +1,7 @@
 const Order = require('../models/Order');
 const Customer = require('../models/Customer');
 const MenuItem = require('../models/MenuItem');
+const Expense = require('../models/Expense');
 
 exports.getDashboardStats = async (req, res) => {
   try {
@@ -8,16 +9,18 @@ exports.getDashboardStats = async (req, res) => {
     const today = new Date(); today.setHours(0,0,0,0);
     const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
 
-    const [todayOrders, allOrders, customers, topItems] = await Promise.all([
+    const [todayOrders, allOrders, customers, topItems, todayExpenses] = await Promise.all([
       Order.find({ restaurantId, createdAt: { $gte: today, $lte: todayEnd } }),
       Order.find({ restaurantId }).sort('-createdAt').limit(100),
       Customer.countDocuments({ restaurantId }),
-      MenuItem.find({ restaurantId, isActive: true }).sort('-salesCount').limit(10)
+      MenuItem.find({ restaurantId, isActive: true }).sort('-salesCount').limit(10),
+      Expense.find({ restaurantId, date: { $gte: today, $lte: todayEnd } })
     ]);
 
     const todayRevenue = todayOrders.reduce((s, o) => s + o.total, 0);
     const todayCount = todayOrders.length;
     const avgOrderValue = todayCount > 0 ? todayRevenue / todayCount : 0;
+    const totalExpenses = todayExpenses.reduce((s, e) => s + e.amount, 0);
 
     // Revenue by hour for today
     const hourlyRevenue = Array(24).fill(0);
@@ -47,7 +50,7 @@ exports.getDashboardStats = async (req, res) => {
     res.json({
       success: true,
       data: {
-        today: { revenue: todayRevenue, orders: todayCount, avgOrderValue, customers },
+        today: { revenue: todayRevenue, expenses: totalExpenses, netProfit: todayRevenue - totalExpenses, orders: todayCount, avgOrderValue, customers },
         hourlyRevenue, last7Days, orderTypes, topItems,
         payments: { pending: pendingPayments, completed: completedPayments },
         activeOrders: todayOrders.filter(o => !['completed','cancelled'].includes(o.status)).length

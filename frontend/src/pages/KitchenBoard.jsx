@@ -335,9 +335,16 @@ export default function KitchenBoard() {
                                   {sc.icon} {sc.label}
                                 </span>
                               </div>
-                              <span style={{ fontSize: '0.68rem', fontWeight: 600, color: getTimeColor(order.createdAt) }}>
-                                ⏱ {getTimeSince(order.createdAt)}
-                              </span>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                                <span style={{ fontSize: '0.68rem', fontWeight: 600, color: getTimeColor(order.createdAt) }}>
+                                  ⏱ {getTimeSince(order.createdAt)}
+                                </span>
+                                {order.estimatedPrepTime > 0 && (
+                                  <span style={{ fontSize: '0.65rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                                    ~{order.estimatedPrepTime}m prep
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             {/* Table + Customer */}

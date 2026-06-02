@@ -2,22 +2,15 @@ const mongoose = require('mongoose');
 
 const inventoryItemSchema = new mongoose.Schema({
   restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', required: true },
-  name: { type: String, required: true, trim: true },
-  category: { type: String, enum: ['vegetable', 'fruit', 'dairy', 'meat', 'grain', 'spice', 'oil', 'beverage', 'packaging', 'other'], default: 'other' },
-  unit: { type: String, enum: ['kg', 'g', 'l', 'ml', 'pcs', 'dozen', 'box'], default: 'kg' },
+  name: { type: String, required: true },
+  category: { type: String, enum: ['dairy', 'vegetables', 'meat', 'spices', 'dry_goods', 'beverages', 'packaging', 'other'], default: 'other' },
+  unit: { type: String, enum: ['kg', 'g', 'l', 'ml', 'pcs', 'packets'], required: true },
   currentStock: { type: Number, default: 0 },
-  minStock: { type: Number, default: 0 },
-  maxStock: { type: Number, default: 100 },
+  lowStockAlert: { type: Number, default: 5 }, // when currentStock drops below this, alert
   costPerUnit: { type: Number, default: 0 },
-  supplier: { type: String, default: '' },
-  supplierPhone: { type: String, default: '' },
-  lastRestocked: { type: Date },
-  expiryDate: { type: Date },
-  isPerishable: { type: Boolean, default: false },
-  storageTemp: { type: String, default: '' },
-  isActive: { type: Boolean, default: true }
+  lastRestockedAt: { type: Date }
 }, { timestamps: true });
 
-inventoryItemSchema.index({ restaurantId: 1 });
+inventoryItemSchema.index({ restaurantId: 1, name: 1 });
 
 module.exports = mongoose.model('InventoryItem', inventoryItemSchema);

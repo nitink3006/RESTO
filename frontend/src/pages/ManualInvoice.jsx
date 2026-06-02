@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineTrash, HiOutlinePrinter, HiOutlineSave } from 'react-icons/hi';
+import SplitBillModal from '../components/SplitBillModal';
 
 export default function ManualInvoice() {
   const { restaurant } = useAuth();
@@ -12,7 +13,8 @@ export default function ManualInvoice() {
   const [tables, setTables] = useState([]);
   const [selectedTable, setSelectedTable] = useState('');
   const [items, setItems] = useState([]);
-  const [customer, setCustomer] = useState({ name: '', phone: '' });
+  const [customer, setCustomer] = useState({ name: '', phone: '', loyaltyPoints: 0 });
+  const [useLoyaltyPoints, setUseLoyaltyPoints] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isLoadingMenu, setIsLoadingMenu] = useState(true);
   const [showTableModal, setShowTableModal] = useState(false);
@@ -20,8 +22,23 @@ export default function ManualInvoice() {
   const [searchQuery, setSearchQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
   const [orderType, setOrderType] = useState('takeaway');
-
+  const [showSplitModal, setShowSplitModal] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const { socket } = useSocket();
+
+  useEffect(() => {
+    if (customer.phone.length === 10 && restaurant?._id) {
+      api.getCustomerByPhone(restaurant._id, customer.phone).then(res => {
+        if (res.success && res.data) {
+          setCustomer(prev => ({ ...prev, name: res.data.name, loyaltyPoints: res.data.loyaltyPoints || 0 }));
+          toast.success(`Customer ${res.data.name} found! ${res.data.loyaltyPoints ? `(${res.data.loyaltyPoints} points)` : ''}`, { icon: '👋', id: 'cust-found' });
+        } else {
+          setCustomer(prev => ({ ...prev, name: '', loyaltyPoints: 0 }));
+          setUseLoyaltyPoints(false);
+        }
+      }).catch(() => {});
+    }
+  }, [customer.phone, restaurant]);
 
   useEffect(() => {
     if (restaurant?._id) {
@@ -83,10 +100,15 @@ export default function ManualInvoice() {
   const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const taxRate = restaurant?.settings?.taxRate || 5;
   const taxAmount = subtotal * (taxRate / 100);
-  const total = subtotal + taxAmount;
+  const discount = useLoyaltyPoints ? Math.min(customer.loyaltyPoints || 0, subtotal) : 0;
+  const total = Math.max(0, subtotal + taxAmount - discount);
 
   const handleGenerate = async () => {
-    if (items.length === 0) return toast.error('Add at least one item');
+    if (paymentMethod === 'split') {
+      setShowSplitModal(true);
+      return;
+    }
+
     setLoading(true);
     const orderData = {
       restaurantId: restaurant._id,
@@ -97,11 +119,17 @@ export default function ManualInvoice() {
       customerInfo: customer,
       status: 'completed',
       paymentStatus: 'paid',
-      paymentMethod: 'cash',
+      paymentMethod,
+      redeemPoints: useLoyaltyPoints ? discount : 0,
       subtotal,
       taxAmount,
+      discount,
       total
     };
+    await finalizeOrder(orderData);
+  };
+
+  const finalizeOrder = async (orderData) => {
     const res = await api.createOrder(orderData);
     setLoading(false);
     if (res.success) {
@@ -115,10 +143,34 @@ export default function ManualInvoice() {
         } else { alert('Popup blocked!'); }
       } catch (err) { alert('Print Error: ' + err.message); }
       setItems([]);
-      setCustomer({ name: '', phone: '' });
+      setCustomer({ name: '', phone: '', loyaltyPoints: 0 });
+      setUseLoyaltyPoints(false);
     } else {
       toast.error(res.message || 'Failed to generate invoice');
     }
+  };
+
+  const handleSplitSave = async (splits) => {
+    setShowSplitModal(false);
+    setLoading(true);
+    const orderData = {
+      restaurantId: restaurant._id,
+      tableId: selectedTable || null,
+      items: items.map(i => ({ ...i, status: 'served' })),
+      orderType,
+      source: 'pos',
+      customerInfo: customer,
+      status: 'completed',
+      paymentStatus: 'paid',
+      paymentMethod: 'split',
+      splitPayments: splits,
+      redeemPoints: useLoyaltyPoints ? discount : 0,
+      subtotal,
+      taxAmount,
+      discount,
+      total
+    };
+    await finalizeOrder(orderData);
   };
 
   if (isLoadingMenu) return <div className="flex-center" style={{ height: 'calc(100vh - 100px)' }}><div className="resto-loader"></div></div>;
@@ -238,11 +290,33 @@ export default function ManualInvoice() {
 
           <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: 10, marginTop: 'auto' }}>
             <div className="flex-between" style={{ marginBottom: 2, fontSize: '0.8rem' }}><span>Subtotal</span><span>₹{subtotal.toFixed(0)}</span></div>
+            {customer.loyaltyPoints > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0', padding: '8px 10px', background: 'var(--warning-bg, #fff3e0)', borderRadius: 8, border: '1px dashed var(--warning, #ffb300)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--warning, #f57c00)' }}>⭐ Points ({customer.loyaltyPoints})</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>Save ₹{Math.min(customer.loyaltyPoints, subtotal)}</span>
+                </div>
+                <input type="checkbox" style={{ width: 16, height: 16, accentColor: '#ffb300', cursor: 'pointer' }} checked={useLoyaltyPoints} onChange={e => setUseLoyaltyPoints(e.target.checked)} />
+              </div>
+            )}
+            {useLoyaltyPoints && <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span style={{ color: 'var(--warning, #f57c00)' }}>Points Redeemed</span><span style={{ color: 'var(--warning, #f57c00)' }}>-₹{discount.toFixed(0)}</span></div>}
+            
             <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>CGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>
             <div className="flex-between" style={{ marginBottom: 6, fontSize: '0.8rem' }}><span>SGST ({taxRate / 2}%)</span><span>₹{(taxAmount / 2).toFixed(2)}</span></div>
+            <div className="flex-between" style={{ marginBottom: 12, fontSize: '0.8rem' }}><span style={{ color: 'var(--text-secondary)' }}>Est. Prep Time</span><span style={{ color: 'var(--accent)', fontWeight: 600 }}>~{items.length > 0 ? Math.max(...items.map(i => i.preparationTime || 15)) : 0} mins</span></div>
             <div className="flex-between" style={{ fontWeight: 800, fontSize: '1rem', marginBottom: 12 }}><span>Total</span><span style={{ color: 'var(--accent)' }}>₹{total.toFixed(0)}</span></div>
+            
+            <div className="input-group" style={{ marginBottom: 12 }}>
+              <select className="input" style={{ height: 36, fontSize: '0.85rem' }} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
+                <option value="cash">💵 Cash</option>
+                <option value="upi">📱 UPI</option>
+                <option value="card">💳 Card</option>
+                <option value="split">🔀 Split Payment (Cash + Card/UPI)</option>
+              </select>
+            </div>
+
             <button className="btn btn-primary" style={{ width: '100%', padding: '10px 0', fontSize: '0.85rem', borderRadius: 10 }} onClick={handleGenerate} disabled={loading || items.length === 0}>
-              {loading ? 'Wait...' : <><HiOutlinePrinter style={{ fontSize: '0.9rem' }} /> Generate & Print</>}
+              {loading ? 'Wait...' : <><HiOutlinePrinter style={{ fontSize: '0.9rem' }} /> Generate & Pay</>}
             </button>
           </div>
         </div>
@@ -284,6 +358,13 @@ export default function ManualInvoice() {
             </div>
           </div>
         </div>
+      )}
+      {showSplitModal && (
+        <SplitBillModal 
+          order={{ total }}
+          onClose={() => setShowSplitModal(false)}
+          onSave={handleSplitSave}
+        />
       )}
     </div>
   );
