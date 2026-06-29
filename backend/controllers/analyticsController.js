@@ -63,8 +63,35 @@ exports.getDashboardStats = async (req, res) => {
 
 exports.getCustomerAnalytics = async (req, res) => {
   try {
-    const customers = await Customer.find({ restaurantId: req.params.restaurantId })
+    let customers = await Customer.find({ restaurantId: req.params.restaurantId })
+      .populate('preferences.favoriteItems', 'name price')
       .sort('-totalSpent').limit(50);
+      
+    const Restaurant = require('../models/Restaurant');
+    const restaurant = await Restaurant.findById(req.params.restaurantId);
+    const tiers = restaurant?.settings?.loyaltyTiers || { bronzeMax: 3000, silverMax: 8000, goldMax: 15000 };
+
+    // Dynamically recalculate tier and RFM before returning to frontend
+    customers = await Promise.all(customers.map(async (c) => {
+      let changed = false;
+      let newTier = 'Platinum';
+      if (c.totalSpent <= tiers.bronzeMax) newTier = 'Bronze';
+      else if (c.totalSpent <= tiers.silverMax) newTier = 'Silver';
+      else if (c.totalSpent <= tiers.goldMax) newTier = 'Gold';
+      
+      if (c.loyaltyTier !== newTier) { c.loyaltyTier = newTier; changed = true; }
+      
+      let newRfm = 'new';
+      const daysSinceLast = c.lastVisit ? Math.floor((new Date() - c.lastVisit) / (1000 * 60 * 60 * 24)) : 0;
+      if (c.totalOrders >= 10 && c.totalSpent >= 10000) newRfm = 'champion';
+      else if (c.totalOrders >= 4) newRfm = 'loyal';
+      else if (daysSinceLast > 30 && c.totalOrders > 2) newRfm = 'at_risk';
+      else if (daysSinceLast > 60) newRfm = 'lost';
+      
+      if (c.rfmSegment !== newRfm) { c.rfmSegment = newRfm; changed = true; }
+      if (changed) await c.save();
+      return c;
+    }));
     
     const segments = { champion: 0, loyal: 0, potential: 0, new: 0, at_risk: 0, lost: 0 };
     customers.forEach(c => { if (segments[c.rfmSegment] !== undefined) segments[c.rfmSegment]++; });

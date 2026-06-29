@@ -1,4 +1,5 @@
 const Table = require('../models/Table');
+const User = require('../models/User');
 
 // @desc    Create table
 exports.createTable = async (req, res) => {

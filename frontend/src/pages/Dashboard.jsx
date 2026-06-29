@@ -163,7 +163,9 @@ export default function Dashboard() {
             <div key={o._id} className="clickable" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 10px', borderRadius: 8, borderBottom: i < (safeStats.recentOrders.length - 1) ? '1px solid var(--glass-border)' : 'none', transition: 'all 0.2s' }}
               onClick={() => window.location.href = `/orders?id=${o._id}`}>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>#{o.orderNumber || o._id} · {o.tableId?.tableNumber ? `Table ${o.tableId.tableNumber}` : o.orderType}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  {o.orderNumber?.startsWith('ORD-') ? o.orderNumber : `#${o.orderNumber || o._id}`} · {o.tableId?.tableNumber ? `Table ${o.tableId.tableNumber}` : o.orderType}
+                </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                   {o.customerId?.name || 'Walk-in'} · {o.items?.length} items
                   {o.assignedTo && <span style={{ color: 'var(--accent)', marginLeft: 6, fontWeight: 600 }}>👨‍🍳 {o.assignedTo.name}</span>}

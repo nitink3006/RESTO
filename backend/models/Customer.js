@@ -13,6 +13,10 @@ const customerSchema = new mongoose.Schema({
   lastVisit: { type: Date },
   tags: [{ type: String }],
   rfmSegment: { type: String, enum: ['champion', 'loyal', 'potential', 'new', 'at_risk', 'lost', 'unknown'], default: 'new' },
+  loyaltyTier: { type: String, enum: ['Bronze', 'Silver', 'Gold', 'Platinum'], default: 'Bronze' },
+  dob: { type: Date },
+  anniversary: { type: Date },
+  marketingOptIn: { type: Boolean, default: true },
   preferences: {
     isVeg: { type: Boolean, default: null },
     spiceLevel: { type: String, default: '' },

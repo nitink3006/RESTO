@@ -12,7 +12,7 @@ export default function CustomerMenu() {
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
   const [cart, setCart] = useState([]);
-  const [customer, setCustomer] = useState({ name: '', phone: '', tableNumber: '' });
+  const [customer, setCustomer] = useState({ name: '', phone: '', tableNumber: '', dob: '', anniversary: '', marketingOptIn: true });
   const [tables, setTables] = useState([]);
   const [view, setView] = useState('welcome');
   const [activeCategory, setActiveCategory] = useState(null);
@@ -102,8 +102,16 @@ export default function CustomerMenu() {
     if (restaurant?._id && customer.phone && customer.phone.length === 10) {
       api.getCustomerByPhone(restaurant._id, customer.phone).then(res => {
         if (res.success && res.data) {
-          setCustomer(prev => ({ ...prev, name: res.data.name, loyaltyPoints: res.data.loyaltyPoints }));
-          toast.success(`Welcome back, ${res.data.name}! You have ${res.data.loyaltyPoints || 0} points.`, { icon: '⭐', duration: 5000 });
+          setCustomer(prev => ({ 
+            ...prev, 
+            name: res.data.name, 
+            loyaltyPoints: res.data.loyaltyPoints,
+            loyaltyTier: res.data.loyaltyTier || 'Bronze',
+            totalSpent: res.data.totalSpent || 0,
+            dob: res.data.dob ? res.data.dob.split('T')[0] : '',
+            anniversary: res.data.anniversary ? res.data.anniversary.split('T')[0] : ''
+          }));
+          toast.success(`Welcome back, ${res.data.name}! You are a ${res.data.loyaltyTier || 'Bronze'} Member.`, { icon: '⭐', duration: 5000 });
         }
       }).catch(() => {});
     }
@@ -309,7 +317,7 @@ export default function CustomerMenu() {
         items: cart, 
         orderType: 'dine-in', 
         source: 'qr-menu', 
-        customerInfo: { name: customer.name, phone: customer.phone },
+        customerInfo: { name: customer.name, phone: customer.phone, dob: customer.dob, anniversary: customer.anniversary, marketingOptIn: customer.marketingOptIn },
         couponCode: appliedPromo ? appliedPromo.code : null,
         redeemPoints: useLoyaltyPoints ? Math.min(customer.loyaltyPoints, cartTotal) : 0
       });
@@ -386,7 +394,7 @@ export default function CustomerMenu() {
         </div>
         <h2 style={{ ...S.h2, fontSize: '1.4rem', marginBottom: 4 }}>{placedOrder.status === 'ready' ? 'Your order is ready!' : placedOrder.status === 'served' ? 'Enjoy your meal!' : placedOrder.status === 'preparing' ? 'Being prepared...' : 'Order Confirmed!'}</h2>
         <p style={{ textAlign: 'center', color: '#888', marginBottom: 12, fontSize: '0.9rem' }}>
-          Order #{placedOrder.orderNumber}
+          {placedOrder.orderNumber?.startsWith('ORD-') ? placedOrder.orderNumber : `Order #${placedOrder.orderNumber}`}
           {placedOrder.estimatedPrepTime > 0 && !['ready', 'served', 'cancelled'].includes(placedOrder.status) && (
             <span style={{ display: 'block', marginTop: 4, fontWeight: 700, color: 'var(--text-primary)' }}>⏱️ Arriving in ~{placedOrder.estimatedPrepTime} mins</span>
           )}
@@ -406,11 +414,11 @@ export default function CustomerMenu() {
               )}
               {waiterName ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 16, background: 'rgba(255, 107, 53, 0.15)', color: 'var(--accent)', fontSize: '0.75rem', fontWeight: 700 }}>
-                  <User size={10} /> Waiter: {waiterName}
+                  💁‍♂️ Waiter: {waiterName.split(' ')[0]}
                 </span>
               ) : tableNum ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 16, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 500, border: '1px dashed var(--glass-border-dark)' }}>
-                  <User size={10} /> Unassigned
+                  💁‍♂️ Unassigned
                 </span>
               ) : null}
             </div>
@@ -496,7 +504,7 @@ export default function CustomerMenu() {
           
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px' }}>{restaurant?.name || 'Restaurant'}</h3>
-            <p style={{ margin: '4px 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Receipt • Order #{placedOrder.orderNumber}</p>
+            <p style={{ margin: '4px 0 0', fontSize: '0.75rem', opacity: 0.6 }}>Receipt • {placedOrder.orderNumber?.startsWith('ORD-') ? placedOrder.orderNumber : `Order #${placedOrder.orderNumber}`}</p>
             <div style={{ borderBottom: '1px dashed rgba(0,0,0,0.2)', margin: '16px 0' }} />
           </div>
 
@@ -667,6 +675,48 @@ export default function CustomerMenu() {
         <div style={S.fg}><label style={S.label}>Your Name</label><input style={S.input} placeholder="Enter your name" value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} /></div>
         <div style={S.fg}><label style={S.label}>Phone Number</label><input style={S.input} type="tel" placeholder="10-digit mobile" value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} /></div>
         
+        
+        {/* Milestone Gamification Box */}
+        {customer.phone.length === 10 && !customer.loyaltyPoints && (
+          <div style={{ background: 'var(--bg-tertiary)', border: '1px dashed var(--accent)', borderRadius: 12, padding: '16px', marginBottom: 20, textAlign: 'left' }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent)', marginBottom: 8 }}>🎁 Unlock Welcome Bonus!</div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 12 }}>Add your special dates to get exclusive surprises on your big days.</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label style={{ ...S.label, fontSize: '0.65rem' }}>Birthday</label>
+                <input type="date" style={{ ...S.input, padding: '8px', fontSize: '0.8rem', cursor: 'pointer' }} value={customer.dob} onChange={e => setCustomer({ ...customer, dob: e.target.value })} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
+              </div>
+              <div>
+                <label style={{ ...S.label, fontSize: '0.65rem' }}>Anniversary</label>
+                <input type="date" style={{ ...S.input, padding: '8px', fontSize: '0.8rem', cursor: 'pointer' }} value={customer.anniversary} onChange={e => setCustomer({ ...customer, anniversary: e.target.value })} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* Loyalty Progress Box for Returning Customers */}
+        {customer.phone.length === 10 && customer.loyaltyPoints > 0 && (
+          <div style={{ background: '#fff9f0', border: '1px solid #ffcb9a', borderRadius: 12, padding: '16px', marginBottom: 20, textAlign: 'left' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#1a1a2e' }}>{customer.loyaltyTier || 'Bronze'} Member 👑</div>
+              <div style={{ fontSize: '1rem', fontWeight: 800, color: '#ff6b35' }}>✨ {customer.loyaltyPoints} PTS</div>
+            </div>
+            <div style={{ fontSize: '0.75rem', color: '#666', marginBottom: 12, lineHeight: 1.4 }}>
+              Earn points on every order! 
+              {(!customer.loyaltyTier || customer.loyaltyTier === 'Bronze') && ' Upgrade to Silver at ₹3,000 total spend.'}
+              {customer.loyaltyTier === 'Silver' && ' Upgrade to Gold at ₹8,000 total spend.'}
+              {customer.loyaltyTier === 'Gold' && ' Upgrade to Platinum at ₹15,000 total spend.'}
+              {customer.loyaltyTier === 'Platinum' && ' You are at the highest VIP tier! Enjoy exclusive perks.'}
+            </div>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+               <span style={{ fontSize: '0.65rem', padding: '3px 6px', background: (!customer.loyaltyTier || customer.loyaltyTier === 'Bronze') ? '#cd7f32' : 'rgba(205, 127, 50, 0.1)', color: (!customer.loyaltyTier || customer.loyaltyTier === 'Bronze') ? '#fff' : '#cd7f32', borderRadius: 4, fontWeight: 700 }}>Bronze (Base)</span>
+               <span style={{ fontSize: '0.65rem', padding: '3px 6px', background: customer.loyaltyTier === 'Silver' ? '#7b8794' : 'rgba(192, 192, 192, 0.1)', color: customer.loyaltyTier === 'Silver' ? '#fff' : '#7b8794', borderRadius: 4, fontWeight: 700 }}>Silver (₹3k+)</span>
+               <span style={{ fontSize: '0.65rem', padding: '3px 6px', background: customer.loyaltyTier === 'Gold' ? '#d4af37' : 'rgba(255, 215, 0, 0.1)', color: customer.loyaltyTier === 'Gold' ? '#fff' : '#d4af37', borderRadius: 4, fontWeight: 700 }}>Gold (₹8k+)</span>
+               <span style={{ fontSize: '0.65rem', padding: '3px 6px', background: customer.loyaltyTier === 'Platinum' ? '#64748b' : 'rgba(229, 228, 226, 0.1)', color: customer.loyaltyTier === 'Platinum' ? '#fff' : '#64748b', borderRadius: 4, fontWeight: 700 }}>Platinum (₹15k+)</span>
+            </div>
+          </div>
+        )}
+        
         {!new URLSearchParams(window.location.search).get('tableId') && !new URLSearchParams(window.location.search).get('tableNumber') ? (
           <div style={S.fg}>
             <label style={S.label}>Select Your Table</label>
@@ -685,7 +735,7 @@ export default function CustomerMenu() {
                   <span style={{ fontSize: '0.65rem', color: '#888' }}>{t.capacity} seats</span>
                   {t.assignedWaiter && (
                     <span style={{ fontSize: '0.58rem', color: '#ff6b35', whiteSpace: 'nowrap', marginTop: 2 }}>
-                      <User size={12} /> {t.assignedWaiter.name?.split(' ')[0] || t.assignedWaiter}
+                      💁‍♂️ {t.assignedWaiter.name?.split(' ')[0] || t.assignedWaiter}
                     </span>
                   )}
                 </button>
@@ -702,6 +752,19 @@ export default function CustomerMenu() {
           </div>
         )}
         
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 20, textAlign: 'left', padding: '0 4px' }}>
+          <input 
+            type="checkbox" 
+            id="marketingOptIn"
+            checked={customer.marketingOptIn}
+            onChange={e => setCustomer({ ...customer, marketingOptIn: e.target.checked })}
+            style={{ width: 18, height: 18, accentColor: 'var(--accent)', cursor: 'pointer', marginTop: 2 }}
+          />
+          <label htmlFor="marketingOptIn" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', cursor: 'pointer', lineHeight: 1.4 }}>
+            I agree to receive exclusive offers, discounts, and order updates via SMS.
+          </label>
+        </div>
+
         <button style={S.btn} onClick={handleStart}><Utensils size={18} /> View Menu & Order</button>
       </div>
     </div>
@@ -745,10 +808,44 @@ export default function CustomerMenu() {
               {restaurant.name}
             </div>
             <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
-              👋 Hi, {customer.name} • Table {customer.tableNumber} {assignedWaiterName && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>• <User size={12} /> Waiter: {assignedWaiterName.split(' ')[0]}</span>}
+              👋 Hi, {customer.name} • Table {customer.tableNumber} {assignedWaiterName ? `• 💁‍♂️ Waiter: ${assignedWaiterName.split(' ')[0]}` : ''}
             </div>
+            {customer.loyaltyTier && (
+              <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
+                <span style={{ fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', color: customer.loyaltyTier === 'Platinum' ? '#e5e4e2' : customer.loyaltyTier === 'Gold' ? '#ffb300' : customer.loyaltyTier === 'Silver' ? '#c0c0c0' : '#cd7f32' }}>
+                  {customer.loyaltyTier}
+                </span>
+                <div style={{ flex: 1, minWidth: 60, height: 4, background: 'var(--glass-border-dark)', borderRadius: 2, overflow: 'hidden' }}>
+                   <div style={{ height: '100%', background: 'var(--accent)', width: `${Math.min(100, ((customer.totalSpent || 0) / (customer.loyaltyTier === 'Bronze' ? 3000 : customer.loyaltyTier === 'Silver' ? 8000 : 15000)) * 100)}%` }} />
+                </div>
+                <span style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>{customer.loyaltyPoints || 0} pts</span>
+              </div>
+            )}
           </div>
         </div>
+        
+        {publicBranches && publicBranches.length > 1 && (
+          <div style={{ position: 'relative' }}>
+            <select 
+              style={{ 
+                appearance: 'none', background: 'var(--bg-tertiary)', border: '1px solid var(--glass-border-dark)', 
+                color: 'var(--text-primary)', padding: '6px 28px 6px 12px', borderRadius: '20px', 
+                fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', maxWidth: '120px', textOverflow: 'ellipsis' 
+              }}
+              value={restaurant.slug}
+              onChange={(e) => window.location.href = `/menu/${e.target.value}`}
+            >
+              {publicBranches.map(b => (
+                <option key={b._id} value={b.slug}>
+                  {b.isHQ ? '🏢 ' : '📍 '}{b.name}
+                </option>
+              ))}
+            </select>
+            <div style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: 'var(--text-muted)' }}>
+              <ChevronDown size={12} />
+            </div>
+          </div>
+        )}
         
         {customer.loyaltyPoints > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--warning-bg, #fff3e0)', border: '1px solid var(--warning, #ffb300)', padding: '4px 10px', borderRadius: 20, color: 'var(--warning, #f57c00)' }}>

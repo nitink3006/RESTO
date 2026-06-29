@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineEye, HiOutlineEyeOff, HiOutlineX, HiOutlineStar, HiOutlineSparkles, HiOutlineInformationCircle, HiOutlineClipboardList, HiOutlineSearch } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 import Pagination from '../components/Pagination';
+import Dropdown from '../components/Dropdown';
 
 export default function MenuManagement() {
   const { user, restaurant } = useAuth();
@@ -453,12 +454,15 @@ function RecipeModal({ data, inventory, onSave, onClose }) {
           
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: 8, color: 'var(--text-primary)' }}>Select Raw Material to Add</label>
-            <select className="input" onChange={e => { if (e.target.value) handleAddItem(e.target.value); e.target.value = ''; }} style={{ width: '100%' }}>
-              <option value="">-- Choose from Inventory --</option>
-              {inventory.map(inv => (
-                <option key={inv._id} value={inv._id}>{inv.name} ({inv.unit})</option>
-              ))}
-            </select>
+            <Dropdown 
+              value=""
+              onChange={val => { if (val) handleAddItem(val); }}
+              placeholder="-- Choose from Inventory --"
+              options={[
+                { label: '-- Choose from Inventory --', value: '' },
+                ...inventory.map(inv => ({ label: `${inv.name} (${inv.unit})`, value: inv._id }))
+              ]}
+            />
           </div>
 
           <div style={{ background: 'var(--bg-secondary)', borderRadius: 12, padding: 16, border: '1px solid var(--glass-border-dark)', minHeight: 150 }}>
@@ -658,9 +662,13 @@ function ItemModal({ data, categories, allItems, onSave, onClose }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="input-group">
               <label>Category *</label>
-              <select className="input select" value={form.categoryId} onChange={e => setForm({...form, categoryId: e.target.value})}>
-                {categories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-              </select>
+              <Dropdown 
+                value={form.categoryId} 
+                onChange={val => setForm({...form, categoryId: val})}
+                options={[
+                  ...categories.map(c => ({ label: c.name, value: c._id }))
+                ]}
+              />
             </div>
             <div className="input-group">
               <label>Prep Time (min)</label>
@@ -914,10 +922,14 @@ function CouponModal({ data, onSave, onClose }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="input-group">
               <label>Discount Type</label>
-              <select className="input select" value={form.discountType} onChange={e => setForm({...form, discountType: e.target.value})}>
-                <option value="percentage">Percentage (%)</option>
-                <option value="flat">Flat Amount (₹)</option>
-              </select>
+              <Dropdown 
+                value={form.discountType} 
+                onChange={val => setForm({...form, discountType: val})}
+                options={[
+                  { label: 'Percentage (%)', value: 'percentage' },
+                  { label: 'Flat Amount (₹)', value: 'flat' }
+                ]}
+              />
             </div>
             <div className="input-group">
               <label>Value * {form.discountType === 'percentage' ? '(%)' : '(₹)'}</label>

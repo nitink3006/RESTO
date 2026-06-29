@@ -8,6 +8,7 @@ import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCash, HiOutlineReceiptTax, HiOutlineQrcode, HiOutlineDownload, HiOutlineSearch } from 'react-icons/hi';
 import SplitBillModal from '../components/SplitBillModal';
 import Pagination from '../components/Pagination';
+import Dropdown from '../components/Dropdown';
 
 const statusColors = {
   available: { bg: 'var(--bg-secondary)', border: 'var(--glass-border-dark)', text: 'var(--success)', dot: 'var(--success)', badgeBg: 'var(--success-bg)' },
@@ -241,16 +242,16 @@ export default function TableManagement() {
                 )}
                 
                 {/* Always show assigned staff at the bottom of the card */}
-                {(order?.assignedTo || table.assignedWaiter) && (
+                {(order?.assignedTo || order?.createdBy || table.assignedWaiter) && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginTop: 12 }}>
                     {order?.assignedTo && (
                       <div style={{ fontSize: '0.65rem', color: 'var(--info)', fontWeight: 700, background: 'var(--info-bg)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
                         👨‍🍳 {order.assignedTo.name?.split(' ')[0]}
                       </div>
                     )}
-                    {table.assignedWaiter && (
+                    {(order?.createdBy || table.assignedWaiter) && (
                       <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 700, background: 'var(--accent-glow)', padding: '3px 8px', borderRadius: 8, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        💁‍♂️ {(table.assignedWaiter?.name || table.assignedWaiter)?.split(' ')[0]}
+                        💁‍♂️ {(order?.createdBy?.name || table.assignedWaiter?.name || order?.createdBy || table.assignedWaiter)?.split(' ')[0]}
                       </div>
                     )}
                   </div>
@@ -373,17 +374,15 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
         <div style={{ background: 'var(--bg-tertiary)', padding: '12px 16px', borderRadius: 12, marginBottom: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>💁‍♂️ Assigned Waiter:</span>
-            <select 
-              className="select" 
-              style={{ padding: '6px 12px', borderRadius: 8, background: 'var(--bg-primary)', color: 'var(--text-primary)', border: '1px solid var(--glass-border)', fontSize: '0.8rem', minWidth: 180 }}
+            <Dropdown 
+              style={{ minWidth: 180 }}
               value={table.assignedWaiter?._id || table.assignedWaiter || ''}
-              onChange={(e) => onAssignWaiter(table._id, e.target.value)}
-            >
-              <option value="">No Waiter</option>
-              {waiters.map(w => (
-                <option key={w._id} value={w._id}>{w.name}</option>
-              ))}
-            </select>
+              onChange={(val) => onAssignWaiter(table._id, val)}
+              options={[
+                { label: 'No Waiter', value: '' },
+                ...waiters.map(w => ({ label: w.name, value: w._id }))
+              ]}
+            />
           </div>
         </div>
 
@@ -412,7 +411,9 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
             <div style={{ padding: 16, background: 'var(--bg-tertiary)', borderRadius: 12, marginBottom: 16 }}>
               <div className="flex-between" style={{ marginBottom: 12 }}>
                 <div>
-                  <span style={{ fontWeight: 700, fontSize: '1rem' }}>Order #{order.orderNumber}</span>
+                  <span style={{ fontWeight: 700, fontSize: '1rem' }}>
+                    {order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `Order #${order.orderNumber}`}
+                  </span>
                   <span className="badge badge-accent" style={{ marginLeft: 8, textTransform: 'capitalize' }}>{order.status}</span>
                 </div>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -601,14 +602,27 @@ function TableModal({ onSave, onClose }) {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="input-group"><label>Floor</label>
-              <select className="input select" value={form.floor} onChange={e => setForm({...form, floor: e.target.value})}>
-                <option value="Ground">Ground</option><option value="First">First</option><option value="Second">Second</option><option value="Terrace">Terrace</option>
-              </select>
+              <Dropdown 
+                value={form.floor} 
+                onChange={val => setForm({...form, floor: val})}
+                options={[
+                  { label: 'Ground', value: 'Ground' },
+                  { label: 'First', value: 'First' },
+                  { label: 'Second', value: 'Second' },
+                  { label: 'Terrace', value: 'Terrace' }
+                ]}
+              />
             </div>
             <div className="input-group"><label>Shape</label>
-              <select className="input select" value={form.shape} onChange={e => setForm({...form, shape: e.target.value})}>
-                <option value="square">Square</option><option value="round">Round</option><option value="rectangle">Rectangle</option>
-              </select>
+              <Dropdown 
+                value={form.shape} 
+                onChange={val => setForm({...form, shape: val})}
+                options={[
+                  { label: 'Square', value: 'square' },
+                  { label: 'Round', value: 'round' },
+                  { label: 'Rectangle', value: 'rectangle' }
+                ]}
+              />
             </div>
           </div>
           <div className="input-group"><label>Section</label><input className="input" placeholder="Main Hall / Terrace / Window" value={form.section} onChange={e => setForm({...form, section: e.target.value})} /></div>

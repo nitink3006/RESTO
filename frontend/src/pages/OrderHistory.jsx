@@ -145,9 +145,9 @@ export default function OrderHistory() {
         
         {dateFilter === 'custom' && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
             <span style={{ color: 'var(--text-muted)' }}>to</span>
-            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+            <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
           </div>
         )}
 
@@ -224,7 +224,9 @@ export default function OrderHistory() {
                     <tr key={order._id} style={{ borderBottom: '1px solid var(--glass-border)', transition: 'background 0.2s' }}
                       onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-tertiary)'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
-                      <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap' }}>#{order.orderNumber || order._id.slice(-5)}</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap' }}>
+                        {order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `#${order.orderNumber || order._id.slice(-5)}`}
+                      </td>
                       <td style={{ padding: '14px 16px' }}>{order.tableId?.tableNumber ? `T-${order.tableId.tableNumber}` : order.orderType === 'takeaway' ? '🛍 Takeaway' : '—'}</td>
                       <td style={{ padding: '14px 16px' }}>
                         <div style={{ fontWeight: 600 }}>{order.customerId?.name || 'Walk-in'}</div>
@@ -282,7 +284,11 @@ export default function OrderHistory() {
           <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="modal-header">
               <div>
-                <h3 className="modal-title">Order #{selectedOrder.orderNumber || selectedOrder._id.slice(-5)}</h3>
+                <h3 className="modal-title">
+                  {selectedOrder.orderNumber?.startsWith('ORD-') 
+                    ? selectedOrder.orderNumber 
+                    : `Order #${selectedOrder.orderNumber || selectedOrder._id.slice(-5)}`}
+                </h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   {new Date(selectedOrder.createdAt).toLocaleString('en-IN')}
                 </p>
@@ -346,7 +352,7 @@ export default function OrderHistory() {
               <button className="btn btn-ghost btn-sm" style={{ width: '100%' }}
                 onClick={() => {
                   try {
-                    const html = generateBillHTML(selectedOrder, restaurant);
+                    const html = generateBillHTML(selectedOrder, activeBranch);
                     const billWindow = window.open('', '_blank', 'width=500,height=700');
                     if (billWindow) {
                       billWindow.document.write(html);
@@ -367,7 +373,7 @@ export default function OrderHistory() {
                   className="btn btn-success btn-sm" 
                   style={{ width: '100%' }}
                   onClick={() => {
-                    let text = `*🧾 Bill from ${restaurant?.name || 'Restaurant'}*\n`;
+                    let text = `*🧾 Bill from ${activeBranch?.name || 'Restaurant'}*\n`;
                     text += `Order ID: #${selectedOrder.orderNumber || selectedOrder._id.slice(-5)}\n`;
                     text += `Type: ${(selectedOrder.orderType || 'dine-in').toUpperCase()}\n\n`;
                     text += `*Items:*\n`;

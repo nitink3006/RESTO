@@ -6,6 +6,43 @@ const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
 const { sendNotification } = require('../utils/notificationHelper');
 
+// Helper for RFM and Loyalty
+const updateCustomerRFM = async (customerId, order, rewardPercent = 10) => {
+  const cust = await Customer.findById(customerId);
+  if (!cust) return;
+  
+  cust.loyaltyPoints += Math.floor(order.total * (rewardPercent / 100));
+  cust.totalSpent += order.total; 
+  cust.totalOrders += 1;
+  cust.lastVisit = new Date();
+  
+  const restaurant = await Restaurant.findById(order.restaurantId);
+  const tiers = restaurant?.settings?.loyaltyTiers || { bronzeMax: 3000, silverMax: 8000, goldMax: 15000 };
+
+  // Tier Gamification
+  if (cust.totalSpent <= tiers.bronzeMax) cust.loyaltyTier = 'Bronze';
+  else if (cust.totalSpent <= tiers.silverMax) cust.loyaltyTier = 'Silver';
+  else if (cust.totalSpent <= tiers.goldMax) cust.loyaltyTier = 'Gold';
+  else cust.loyaltyTier = 'Platinum';
+
+  // RFM Segmentation Engine
+  const daysSinceLast = cust.lastVisit ? Math.floor((new Date() - cust.lastVisit) / (1000 * 60 * 60 * 24)) : 0;
+  if (cust.totalOrders >= 10 && cust.totalSpent >= 10000) cust.rfmSegment = 'champion';
+  else if (cust.totalOrders >= 4) cust.rfmSegment = 'loyal';
+  else if (daysSinceLast > 30 && cust.totalOrders > 2) cust.rfmSegment = 'at_risk';
+  else if (daysSinceLast > 60) cust.rfmSegment = 'lost';
+  else cust.rfmSegment = 'new';
+  
+  // Update Favorites
+  order.items.forEach(item => {
+    if (!cust.preferences.favoriteItems.includes(item.menuItemId)) {
+      cust.preferences.favoriteItems.push(item.menuItemId);
+    }
+  });
+
+  await cust.save();
+};
+
 /**
  * Smart auto-assignment helper.
  * Finds the best kitchen staff member for a new order based on:
@@ -96,12 +133,19 @@ exports.createOrder = async (req, res) => {
         customer.tableId = tableId;
         customer.lastVisit = new Date();
         customer.totalOrders += 1;
+        if (customerInfo.dob && !customer.dob) customer.dob = customerInfo.dob;
+        if (customerInfo.anniversary && !customer.anniversary) customer.anniversary = customerInfo.anniversary;
+        if (customerInfo.marketingOptIn !== undefined) customer.marketingOptIn = customerInfo.marketingOptIn;
         await customer.save();
       } else {
         const crypto = require('crypto');
         customer = await Customer.create({
           name: customerInfo.name, phone: customerInfo.phone,
           restaurantId, tableId,
+          dob: customerInfo.dob,
+          anniversary: customerInfo.anniversary,
+          marketingOptIn: customerInfo.marketingOptIn !== undefined ? customerInfo.marketingOptIn : true,
+          totalOrders: 1,
           sessionToken: crypto.randomBytes(32).toString('hex')
         });
       }
@@ -191,7 +235,9 @@ exports.createOrder = async (req, res) => {
       createdBy,
       estimatedPrepTime: estimatedPrepTime || 15,
       assignedTo: assignedTo,
-      assignedAt: assignedTo ? new Date() : null
+      assignedAt: assignedTo ? new Date() : null,
+      loyaltyPointsRedeemed: redeemedPoints || 0,
+      loyaltyPointsEarned: Math.floor(total * ((restaurant.settings?.loyaltyRewardPercent || 10) / 100))
     });
 
     if (tableId) {
@@ -210,6 +256,11 @@ exports.createOrder = async (req, res) => {
     restaurant.stats.totalOrders += 1;
     restaurant.stats.totalRevenue += total;
     await restaurant.save();
+
+    // Trigger RFM if paid immediately
+    if (order.paymentStatus === 'paid' && order.customerId) {
+      await updateCustomerRFM(order.customerId, order, restaurant.settings?.loyaltyRewardPercent || 10);
+    }
 
     const populated = await Order.findById(order._id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('assignedTo', 'name').populate('createdBy', 'name');
 
@@ -355,13 +406,7 @@ exports.updatePayment = async (req, res) => {
         if (req.io) req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
       }
       if (order.customerId) {
-        const cust = await Customer.findById(order.customerId);
-        if (cust) { 
-          // Loyalty logic: 1 point per ₹100 spent
-          cust.loyaltyPoints += Math.floor(order.total / 100); 
-          cust.totalSpent += order.total; 
-          await cust.save(); 
-        }
+        await updateCustomerRFM(order.customerId, order);
       }
 
       // Inventory Auto-Deduction Engine (Recipe Management)

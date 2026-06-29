@@ -116,7 +116,8 @@ const seedData = async () => {
         floor: i <= 8 ? 'Ground' : 'First',
         section: i <= 4 ? 'Window' : i <= 8 ? 'Main Hall' : 'Terrace',
         shape: i % 3 === 0 ? 'round' : i % 3 === 1 ? 'square' : 'rectangle',
-        status: 'available'
+        status: 'available',
+        assignedWaiter: i % 2 === 0 ? waiter._id : null // Assign 'Amit Waiter' to even numbered tables
       });
       tables.push(table);
     }

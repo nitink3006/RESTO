@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { HiOutlinePlus, HiOutlineTrash, HiOutlinePrinter, HiOutlineSave } from 'react-icons/hi';
 import SplitBillModal from '../components/SplitBillModal';
+import Dropdown from '../components/Dropdown';
 
 export default function ManualInvoice() {
   const { restaurant } = useAuth();
@@ -30,10 +31,17 @@ export default function ManualInvoice() {
     if (customer.phone.length === 10 && restaurant?._id) {
       api.getCustomerByPhone(restaurant._id, customer.phone).then(res => {
         if (res.success && res.data) {
-          setCustomer(prev => ({ ...prev, name: res.data.name, loyaltyPoints: res.data.loyaltyPoints || 0 }));
+          setCustomer(prev => ({ 
+            ...prev, 
+            name: res.data.name, 
+            loyaltyPoints: res.data.loyaltyPoints || 0,
+            loyaltyTier: res.data.loyaltyTier || 'Bronze',
+            rfmSegment: res.data.rfmSegment || 'new',
+            favoriteItems: res.data.preferences?.favoriteItems || []
+          }));
           toast.success(`Customer ${res.data.name} found! ${res.data.loyaltyPoints ? `(${res.data.loyaltyPoints} points)` : ''}`, { icon: '👋', id: 'cust-found' });
         } else {
-          setCustomer(prev => ({ ...prev, name: '', loyaltyPoints: 0 }));
+          setCustomer(prev => ({ ...prev, name: '', loyaltyPoints: 0, loyaltyTier: '', rfmSegment: '', favoriteItems: [] }));
           setUseLoyaltyPoints(false);
         }
       }).catch(() => {});
@@ -235,6 +243,30 @@ export default function ManualInvoice() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="input-group"><label style={{ fontSize: '0.65rem', marginBottom: 2 }}>Name</label><input className="input" placeholder="Guest Name" style={{ height: 32, fontSize: '0.8rem' }} value={customer.name} onChange={e => setCustomer({ ...customer, name: e.target.value })} /></div>
               <div className="input-group"><label style={{ fontSize: '0.65rem', marginBottom: 2 }}>Phone</label><input className="input" placeholder="Phone" style={{ height: 32, fontSize: '0.8rem' }} value={customer.phone} onChange={e => setCustomer({ ...customer, phone: e.target.value })} /></div>
+              
+              {/* Smart CRM Upselling */}
+              {customer.name && (
+                <div style={{ background: 'var(--bg-tertiary)', borderRadius: 8, padding: '8px 10px', border: '1px solid var(--glass-border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', color: customer.loyaltyTier === 'Platinum' ? '#e5e4e2' : customer.loyaltyTier === 'Gold' ? '#ffb300' : customer.loyaltyTier === 'Silver' ? '#c0c0c0' : '#cd7f32' }}>
+                      🌟 {customer.loyaltyTier || 'Bronze'} Member
+                    </span>
+                    <span style={{ fontSize: '0.6rem', padding: '2px 6px', borderRadius: 4, background: 'var(--accent-glow)', color: 'var(--accent)', fontWeight: 700 }}>
+                      {customer.rfmSegment === 'champion' ? '🏆 Champion' : customer.rfmSegment === 'at_risk' ? '⚠️ At Risk' : customer.rfmSegment}
+                    </span>
+                  </div>
+                  {customer.favoriteItems && customer.favoriteItems.length > 0 && (
+                    <div style={{ marginTop: 4 }}>
+                      <div style={{ fontSize: '0.6rem', color: 'var(--text-secondary)', marginBottom: 4 }}>💡 Top Favorites (Suggest these):</div>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {customer.favoriteItems.slice(0, 3).map((fav, idx) => (
+                          <span key={idx} style={{ fontSize: '0.65rem', padding: '2px 6px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--glass-border-dark)' }}>{fav.name}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="input-group">
                 <label style={{ fontSize: '0.65rem', marginBottom: 2 }}>Table Selection</label>
                 <button 
@@ -248,11 +280,16 @@ export default function ManualInvoice() {
               </div>
               <div className="input-group">
                 <label style={{ fontSize: '0.65rem', marginBottom: 2 }}>Type</label>
-                <select className="input" style={{ height: 32, fontSize: '0.8rem', padding: '0 8px' }} value={orderType} onChange={e => setOrderType(e.target.value)}>
-                  <option value="takeaway">Takeaway</option>
-                  <option value="dine-in">Dine-in</option>
-                  <option value="delivery">Delivery</option>
-                </select>
+                <Dropdown 
+                  value={orderType} 
+                  onChange={setOrderType} 
+                  options={[
+                    { label: 'Takeaway', value: 'takeaway' },
+                    { label: 'Dine-in', value: 'dine-in' },
+                    { label: 'Delivery', value: 'delivery' }
+                  ]}
+                  style={{ height: 32 }}
+                />
               </div>
             </div>
           </div>
@@ -307,12 +344,17 @@ export default function ManualInvoice() {
             <div className="flex-between" style={{ fontWeight: 800, fontSize: '1rem', marginBottom: 12 }}><span>Total</span><span style={{ color: 'var(--accent)' }}>₹{total.toFixed(0)}</span></div>
             
             <div className="input-group" style={{ marginBottom: 12 }}>
-              <select className="input" style={{ height: 36, fontSize: '0.85rem' }} value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
-                <option value="cash">💵 Cash</option>
-                <option value="upi">📱 UPI</option>
-                <option value="card">💳 Card</option>
-                <option value="split">🔀 Split Payment (Cash + Card/UPI)</option>
-              </select>
+              <Dropdown 
+                value={paymentMethod} 
+                onChange={setPaymentMethod} 
+                options={[
+                  { label: '💵 Cash', value: 'cash' },
+                  { label: '📱 UPI', value: 'upi' },
+                  { label: '💳 Card', value: 'card' },
+                  { label: '🔀 Split Payment (Cash + Card/UPI)', value: 'split' }
+                ]}
+                style={{ height: 36 }}
+              />
             </div>
 
             <button className="btn btn-primary" style={{ width: '100%', padding: '10px 0', fontSize: '0.85rem', borderRadius: 10 }} onClick={handleGenerate} disabled={loading || items.length === 0}>

@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
-import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus } from 'react-icons/hi';
+import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus, HiOutlineSpeakerphone } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
 
@@ -192,11 +192,12 @@ export default function DashboardLayout() {
         { path: '/inventory', icon: <HiOutlineArchive />, label: 'Inventory & Stock' },
         { path: '/invoices', icon: <HiOutlineDocumentText />, label: 'Direct Invoices' },
       ]},
-      { section: 'Insights', items: [
+      { section: 'Insights & Growth', items: [
         { path: '/history', icon: <HiOutlineArchive />, label: 'Order History' },
         { path: '/analytics', icon: <HiOutlineChartBar />, label: 'Analytics' },
         { path: '/expenses', icon: <HiOutlineDocumentText />, label: 'Expenses (P&L)' },
         { path: '/crm', icon: <HiOutlineUsers />, label: 'Customer CRM' },
+        { path: '/marketing', icon: <HiOutlineSpeakerphone />, label: 'Marketing Hub' },
       ]},
       { section: 'System', items: [
         { path: '/settings', icon: <HiOutlineCog />, label: 'Settings' },

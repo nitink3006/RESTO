@@ -150,9 +150,9 @@ export default function Expenses() {
             />
             {dateFilter === 'custom' && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+                <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
                 <span style={{ color: 'var(--text-muted)' }}>to</span>
-                <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+                <input type="date" className="input" style={{ height: 38, width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} onClick={e => { try { e.target.showPicker(); } catch(err){} }} />
               </div>
             )}
           </div>
@@ -206,14 +206,18 @@ export default function Expenses() {
               </div>
               <div className="input-group">
                 <label>Category</label>
-                <select className="input" value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })}>
-                  <option value="Inventory">Inventory (Raw Materials)</option>
-                  <option value="Salary">Salary / Wages</option>
-                  <option value="Utility">Utility (Electricity, Water)</option>
-                  <option value="Marketing">Marketing</option>
-                  <option value="Maintenance">Maintenance</option>
-                  <option value="Other">Other</option>
-                </select>
+                <Dropdown 
+                  value={formData.category} 
+                  onChange={val => setFormData({ ...formData, category: val })}
+                  options={[
+                    { label: 'Inventory (Raw Materials)', value: 'Inventory' },
+                    { label: 'Salary / Wages', value: 'Salary' },
+                    { label: 'Utility (Electricity, Water)', value: 'Utility' },
+                    { label: 'Marketing', value: 'Marketing' },
+                    { label: 'Maintenance', value: 'Maintenance' },
+                    { label: 'Other', value: 'Other' }
+                  ]}
+                />
               </div>
               <div className="input-group">
                 <label>Description</label>

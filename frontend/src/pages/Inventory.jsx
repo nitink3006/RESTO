@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineExclamationCircle, HiOutlineSearch } from 'react-icons/hi';
 import Pagination from '../components/Pagination';
+import Dropdown from '../components/Dropdown';
 import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
 import { useBranch } from '../context/BranchContext';
@@ -308,27 +309,35 @@ function InventoryModal({ restaurantId, item, onSave, onClose }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="input-group">
               <label>Category</label>
-              <select className="input" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
-                <option value="dairy">Dairy</option>
-                <option value="vegetables">Vegetables</option>
-                <option value="meat">Meat</option>
-                <option value="spices">Spices</option>
-                <option value="dry_goods">Dry Goods</option>
-                <option value="beverages">Beverages</option>
-                <option value="packaging">Packaging</option>
-                <option value="other">Other</option>
-              </select>
+              <Dropdown 
+                value={form.category} 
+                onChange={val => setForm({...form, category: val})}
+                options={[
+                  { label: 'Dairy', value: 'dairy' },
+                  { label: 'Vegetables', value: 'vegetables' },
+                  { label: 'Meat', value: 'meat' },
+                  { label: 'Spices', value: 'spices' },
+                  { label: 'Dry Goods', value: 'dry_goods' },
+                  { label: 'Beverages', value: 'beverages' },
+                  { label: 'Packaging', value: 'packaging' },
+                  { label: 'Other', value: 'other' }
+                ]}
+              />
             </div>
             <div className="input-group">
               <label>Measurement Unit</label>
-              <select className="input" value={form.unit} onChange={e => setForm({...form, unit: e.target.value})}>
-                <option value="kg">Kilograms (kg)</option>
-                <option value="g">Grams (g)</option>
-                <option value="l">Liters (l)</option>
-                <option value="ml">Milliliters (ml)</option>
-                <option value="pcs">Pieces (pcs)</option>
-                <option value="packets">Packets</option>
-              </select>
+              <Dropdown 
+                value={form.unit} 
+                onChange={val => setForm({...form, unit: val})}
+                options={[
+                  { label: 'Kilograms (kg)', value: 'kg' },
+                  { label: 'Grams (g)', value: 'g' },
+                  { label: 'Liters (l)', value: 'l' },
+                  { label: 'Milliliters (ml)', value: 'ml' },
+                  { label: 'Pieces (pcs)', value: 'pcs' },
+                  { label: 'Packets', value: 'packets' }
+                ]}
+              />
             </div>
           </div>
           

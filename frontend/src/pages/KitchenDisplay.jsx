@@ -223,7 +223,9 @@ export default function KitchenDisplay() {
                     {/* Header */}
                     <div className="flex-between" style={{ marginBottom: 10 }}>
                       <div>
-                        <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>#{order.orderNumber}</span>
+                        <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                          {order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `#${order.orderNumber}`}
+                        </span>
                         {order.tableId && <span style={{ marginLeft: 8, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>🪑 T-{order.tableId.tableNumber || '?'}</span>}
                       </div>
                       <span style={{ fontSize: '0.75rem', fontWeight: 600, color: getTimeColor(order.createdAt) }}>

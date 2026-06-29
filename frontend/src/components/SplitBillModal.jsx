@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { HiOutlineX, HiOutlinePlus, HiOutlineTrash } from 'react-icons/hi';
+import Dropdown from './Dropdown';
 
 export default function SplitBillModal({ order, onSave, onClose }) {
   const [splits, setSplits] = useState([
@@ -49,11 +50,16 @@ export default function SplitBillModal({ order, onSave, onClose }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {splits.map((s, index) => (
               <div key={s.id} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <select className="input" style={{ flex: 1 }} value={s.method} onChange={(e) => handleChange(s.id, 'method', e.target.value)}>
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI</option>
-                  <option value="card">Card</option>
-                </select>
+                <Dropdown 
+                  style={{ flex: 1 }}
+                  value={s.method}
+                  onChange={(val) => handleChange(s.id, 'method', val)}
+                  options={[
+                    { label: 'Cash', value: 'cash' },
+                    { label: 'UPI', value: 'upi' },
+                    { label: 'Card', value: 'card' }
+                  ]}
+                />
                 <div style={{ position: 'relative', flex: 1 }}>
                   <span style={{ position: 'absolute', left: 12, top: 10, color: 'var(--text-secondary)' }}>₹</span>
                   <input type="number" className="input" style={{ paddingLeft: 24 }} value={s.amount} onChange={(e) => handleChange(s.id, 'amount', Number(e.target.value))} min="0" />

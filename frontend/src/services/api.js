@@ -90,6 +90,7 @@ export const api = {
   getAnalytics: (rid, params = '') => fetch(`${API}/orders/${rid}/analytics${params}`, { headers: getHeaders() }).then(r => r.json()),
   getCustomers: (rid) => fetch(`${API}/analytics/${rid}/customers`, { headers: getHeaders() }).then(r => r.json()),
   getCustomerByPhone: (rid, phone) => fetch(`${API}/customers/${rid}/${phone}`).then(r => r.json()),
+  getCustomerOrders: (customerId) => fetch(`${API}/customers/${customerId}/orders?t=${Date.now()}`, { headers: getHeaders() }).then(r => r.json()),
 
   // Expenses
   getExpenses: (rid) => fetch(`${API}/expenses/${rid}`, { headers: getHeaders() }).then(r => r.json()),
@@ -118,4 +119,9 @@ export const api = {
   getNotifications: (rid) => fetch(`${API}/notifications/${rid}`, { headers: getHeaders() }).then(r => r.json()),
   markNotificationRead: (id) => fetch(`${API}/notifications/${id}/read`, { method: 'POST', headers: getHeaders() }).then(r => r.json()),
   markAllNotificationsRead: (rid) => fetch(`${API}/notifications/${rid}/read-all`, { method: 'POST', headers: getHeaders() }).then(r => r.json()),
+
+  // Marketing
+  getMarketingStats: (rid) => fetch(`${API}/marketing/stats/${rid}`, { headers: getHeaders() }).then(r => r.json()),
+  getCampaigns: (rid) => fetch(`${API}/marketing/campaigns/${rid}`, { headers: getHeaders() }).then(r => r.json()),
+  sendCampaign: (data) => fetch(`${API}/marketing/campaign`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }).then(r => r.json()),
 };

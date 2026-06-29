@@ -42,7 +42,12 @@ const restaurantSchema = new mongoose.Schema({
     enableTakeaway: { type: Boolean, default: true },
     enableDineIn: { type: Boolean, default: true },
     enableLoyalty: { type: Boolean, default: false },
-    loyaltyPointsPerRupee: { type: Number, default: 1 },
+    loyaltyRewardPercent: { type: Number, default: 10 },
+    loyaltyTiers: {
+      bronzeMax: { type: Number, default: 3000 },
+      silverMax: { type: Number, default: 8000 },
+      goldMax: { type: Number, default: 15000 }
+    },
     surgePricingEnabled: { type: Boolean, default: false },
     surgePricingMultiplier: { type: Number, default: 1.05 },
     themeColor: { type: String, default: '#ff6b35' },

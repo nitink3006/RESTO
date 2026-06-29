@@ -176,7 +176,7 @@ export default function OrdersPage() {
               onClick={() => setSelectedOrder(order)}>
               <div className="flex-between" style={{ marginBottom: 12 }}>
                 <div>
-                  <span style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--font-heading)' }}>#{order.orderNumber}</span>
+                  <span style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--font-heading)' }}>{order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `#${order.orderNumber}`}</span>
                   <span className="badge" style={{ background: sc.bg, color: sc.color, marginLeft: 8, textTransform: 'capitalize' }}>{order.status}</span>
                 </div>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -267,7 +267,7 @@ export default function OrdersPage() {
           <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="modal-header">
               <div>
-                <h3 className="modal-title">Order #{selectedOrder.orderNumber}</h3>
+                <h3 className="modal-title">{selectedOrder.orderNumber?.startsWith('ORD-') ? selectedOrder.orderNumber : `Order #${selectedOrder.orderNumber}`}</h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   {new Date(selectedOrder.createdAt).toLocaleString('en-IN')}
                 </p>

@@ -63,6 +63,7 @@ app.use('/api/inventory', require('./routes/inventory'));
 app.use('/api/coupons', require('./routes/coupon'));
 app.use('/api/plans', require('./routes/planRoutes'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/marketing', require('./routes/marketing'));
 app.use('/api/upload', require('./routes/upload'));
 
 app.get('/api/debug', async (req, res) => {

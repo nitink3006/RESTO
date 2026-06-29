@@ -4,6 +4,7 @@ import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlinePlus, HiOutlineX, HiOutlineCheck, HiOutlineSearch } from 'react-icons/hi';
+import Dropdown from '../components/Dropdown';
 
 export default function StaffManagement() {
   const { user } = useAuth();
@@ -182,11 +183,15 @@ function StaffModal({ onSave, onClose }) {
             <div className="input-group"><label>Password *</label><input className="input" type="password" placeholder="Min 6 chars" value={form.password} onChange={e => setForm({...form, password: e.target.value})} /></div>
             <div className="input-group">
               <label>Role *</label>
-              <select className="input select" value={form.role} onChange={e => setForm({...form, role: e.target.value})}>
-                <option value="waiter">Waiter</option>
-                <option value="kitchen">Kitchen Staff</option>
-                <option value="staff">General Staff</option>
-              </select>
+              <Dropdown 
+                value={form.role} 
+                onChange={val => setForm({...form, role: val})}
+                options={[
+                  { label: 'Waiter', value: 'waiter' },
+                  { label: 'Kitchen Staff', value: 'kitchen' },
+                  { label: 'General Staff', value: 'staff' }
+                ]}
+              />
             </div>
           </div>
           <button className="btn btn-primary" onClick={() => onSave(form)} style={{ width: '100%' }}>Add Staff</button>

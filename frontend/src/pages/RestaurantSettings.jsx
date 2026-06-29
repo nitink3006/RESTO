@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
 import { HiOutlineQrcode, HiOutlineDownload, HiOutlineRefresh, HiOutlineOfficeBuilding, HiOutlineLocationMarker, HiOutlinePlus } from 'react-icons/hi';
+import Dropdown from '../components/Dropdown';
 import { useSocket } from '../context/SocketContext';
 
 export default function RestaurantSettings() {
@@ -58,6 +59,10 @@ export default function RestaurantSettings() {
         'settings.enableTakeaway': activeBranch.settings?.enableTakeaway ?? true,
         'settings.enableDelivery': activeBranch.settings?.enableDelivery ?? false,
         'settings.enableLoyalty': activeBranch.settings?.enableLoyalty ?? false,
+        'settings.loyaltyRewardPercent': activeBranch.settings?.loyaltyRewardPercent || 10,
+        'settings.loyaltyTiers.bronzeMax': activeBranch.settings?.loyaltyTiers?.bronzeMax || 3000,
+        'settings.loyaltyTiers.silverMax': activeBranch.settings?.loyaltyTiers?.silverMax || 8000,
+        'settings.loyaltyTiers.goldMax': activeBranch.settings?.loyaltyTiers?.goldMax || 15000,
         'settings.themeColor': activeBranch.settings?.themeColor || '#ff6b35',
         'settings.fontFamily': activeBranch.settings?.fontFamily || 'Inter, sans-serif',
       });
@@ -81,6 +86,12 @@ export default function RestaurantSettings() {
         enableTakeaway: form['settings.enableTakeaway'],
         enableDelivery: form['settings.enableDelivery'],
         enableLoyalty: form['settings.enableLoyalty'],
+        loyaltyRewardPercent: Number(form['settings.loyaltyRewardPercent']),
+        loyaltyTiers: {
+          bronzeMax: Number(form['settings.loyaltyTiers.bronzeMax']),
+          silverMax: Number(form['settings.loyaltyTiers.silverMax']),
+          goldMax: Number(form['settings.loyaltyTiers.goldMax']),
+        },
         themeColor: form['settings.themeColor'],
         fontFamily: form['settings.fontFamily'],
       }
@@ -210,12 +221,16 @@ export default function RestaurantSettings() {
 
                   <div className="input-group">
                     <label>Typography (App Font)</label>
-                    <select className="input" value={form['settings.fontFamily']} onChange={e => setForm({...form, 'settings.fontFamily': e.target.value})}>
-                      <option value="Inter, sans-serif">Modern (Inter)</option>
-                      <option value="'Playfair Display', serif">Classic & Elegant (Playfair Display)</option>
-                      <option value="'Outfit', sans-serif">Playful (Outfit)</option>
-                      <option value="'Roboto', sans-serif">Clean & Minimal (Roboto)</option>
-                    </select>
+                    <Dropdown 
+                      value={form['settings.fontFamily']} 
+                      onChange={val => setForm({...form, 'settings.fontFamily': val})}
+                      options={[
+                        { label: 'Modern (Inter)', value: 'Inter, sans-serif' },
+                        { label: 'Classic & Elegant (Playfair Display)', value: "'Playfair Display', serif" },
+                        { label: 'Playful (Outfit)', value: "'Outfit', sans-serif" },
+                        { label: 'Clean & Minimal (Roboto)', value: "'Roboto', sans-serif" }
+                      ]}
+                    />
                     <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 8 }}>Select the primary font family for your customer menu and admin portal.</p>
                   </div>
                 </div>
@@ -339,26 +354,73 @@ export default function RestaurantSettings() {
               { key: 'settings.enableDelivery', label: 'Delivery Orders', desc: 'Accept delivery orders' },
               { key: 'settings.enableLoyalty', label: 'Loyalty Program', desc: 'Enable customer loyalty points' },
             ].map(toggle => (
-              <div key={toggle.key} className="flex-between" style={{ padding: '14px 20px', background: 'var(--bg-tertiary)', borderRadius: 12 }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{toggle.label}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{toggle.desc}</div>
+              <div key={toggle.key} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 20px', background: 'var(--bg-tertiary)', borderRadius: 12 }}>
+                <div className="flex-between">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{toggle.label}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{toggle.desc}</div>
+                  </div>
+                  <button
+                    style={{
+                      width: 50, height: 28, borderRadius: 14, border: 'none', cursor: 'pointer',
+                      background: form[toggle.key] ? 'var(--accent)' : 'var(--bg-elevated)',
+                      position: 'relative', transition: 'var(--transition-base)'
+                    }}
+                    onClick={() => setForm({...form, [toggle.key]: !form[toggle.key]})}>
+                    <div style={{
+                      width: 22, height: 22, borderRadius: '50%', background: '#fff',
+                      position: 'absolute', top: 3,
+                      left: form[toggle.key] ? 25 : 3,
+                      transition: 'var(--transition-base)',
+                      boxShadow: '0 1px 4px rgba(0,0,0,0.3)'
+                    }} />
+                  </button>
                 </div>
-                <button
-                  style={{
-                    width: 50, height: 28, borderRadius: 14, border: 'none', cursor: 'pointer',
-                    background: form[toggle.key] ? 'var(--accent)' : 'var(--bg-elevated)',
-                    position: 'relative', transition: 'var(--transition-base)'
-                  }}
-                  onClick={() => setForm({...form, [toggle.key]: !form[toggle.key]})}>
-                  <div style={{
-                    width: 22, height: 22, borderRadius: '50%', background: '#fff',
-                    position: 'absolute', top: 3,
-                    left: form[toggle.key] ? 25 : 3,
-                    transition: 'var(--transition-base)',
-                    boxShadow: '0 1px 4px rgba(0,0,0,0.3)'
-                  }} />
-                </button>
+                {toggle.key === 'settings.enableLoyalty' && form['settings.enableLoyalty'] && (
+                  <div style={{ borderTop: '1px dashed var(--glass-border)', paddingTop: 16, marginTop: 16, display: 'flex', flexDirection: 'column', gap: 20 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div>
+                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>Reward Percentage</div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>Customers earn {form['settings.loyaltyRewardPercent'] || 10}% of their order total as points.</div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input 
+                          type="number" 
+                          className="input" 
+                          style={{ width: 80, height: 36, textAlign: 'center', padding: 0 }} 
+                          value={form['settings.loyaltyRewardPercent']} 
+                          onChange={(e) => setForm({...form, 'settings.loyaltyRewardPercent': e.target.value})} 
+                          min="1" max="100" 
+                        />
+                        <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-secondary)' }}>%</span>
+                      </div>
+                    </div>
+
+                    <div style={{ borderTop: '1px dashed var(--glass-border)', paddingTop: 16 }}>
+                      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>Loyalty Tiers Configuration</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4, marginBottom: 12 }}>Set the MAXIMUM total spent required for a customer to remain in each tier. Above Gold Max, they become Platinum.</div>
+                      
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+                        <div className="input-group">
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#cd7f32' }}></span> Bronze Tier Max (₹)</label>
+                          <input type="number" className="input" value={form['settings.loyaltyTiers.bronzeMax'] || 3000} onChange={(e) => setForm({...form, 'settings.loyaltyTiers.bronzeMax': e.target.value})} />
+                        </div>
+                        <div className="input-group">
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#C0C0C0' }}></span> Silver Tier Max (₹)</label>
+                          <input type="number" className="input" value={form['settings.loyaltyTiers.silverMax'] || 8000} onChange={(e) => setForm({...form, 'settings.loyaltyTiers.silverMax': e.target.value})} />
+                        </div>
+                        <div className="input-group">
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#FFD700' }}></span> Gold Tier Max (₹)</label>
+                          <input type="number" className="input" value={form['settings.loyaltyTiers.goldMax'] || 15000} onChange={(e) => setForm({...form, 'settings.loyaltyTiers.goldMax': e.target.value})} />
+                        </div>
+                        <div className="input-group">
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#E5E4E2' }}></span> Platinum Tier</label>
+                          <input type="text" className="input" style={{ background: 'var(--bg-elevated)', cursor: 'not-allowed', color: 'var(--text-muted)' }} value={`Above ₹${form['settings.loyaltyTiers.goldMax'] || 15000}`} disabled />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>
