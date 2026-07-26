@@ -20,6 +20,7 @@ const orderItemSchema = new mongoose.Schema({
 
 const orderSchema = new mongoose.Schema({
   orderNumber: { type: String, unique: true },
+  accessToken: { type: String, default: () => require('crypto').randomBytes(16).toString('hex') },
   restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', required: true },
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer' },
   customerInfo: {
@@ -63,16 +64,28 @@ const orderSchema = new mongoose.Schema({
 
 orderSchema.pre('save', async function(next) {
   if (!this.orderNumber) {
-    const count = await mongoose.model('Order').countDocuments({ restaurantId: this.restaurantId });
+    const Counter = require('./Counter');
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
     const shortRestId = this.restaurantId.toString().slice(-4).toUpperCase();
-    this.orderNumber = `ORD-${shortRestId}-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+    
+    const counterId = `order_${shortRestId}_${dateStr}`;
+    
+    const counter = await Counter.findByIdAndUpdate(
+      counterId,
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
+
+    this.orderNumber = `ORD-${shortRestId}-${dateStr}-${String(counter.seq).padStart(4, '0')}`;
   }
   next();
 });
 
 orderSchema.index({ restaurantId: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, status: 1 });
+orderSchema.index({ restaurantId: 1, orderType: 1 });
+orderSchema.index({ restaurantId: 1, paymentStatus: 1 });
+orderSchema.index({ restaurantId: 1, assignedTo: 1, status: 1 });
 orderSchema.index({ tableId: 1, status: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

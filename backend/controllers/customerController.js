@@ -1,51 +1,51 @@
-const Customer = require('../models/Customer');
+const CustomerService = require('../services/CustomerService');
 
-exports.getCustomerByPhone = async (req, res) => {
+exports.getCustomerByPhone = async (req, res, next) => {
   try {
     const { restaurantId, phone } = req.params;
-    let customer = await Customer.findOne({ restaurantId, phone }).populate('preferences.favoriteItems', 'name');
-    if (!customer) {
-      return res.status(404).json({ success: false, message: 'Customer not found' });
+    const customer = await CustomerService.getCustomerByPhone(restaurantId, phone);
+    if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
+    
+    let safeData = customer;
+    if (!req.user || (req.user.role !== 'superadmin' && req.user.restaurantId?.toString() !== restaurantId)) {
+      // PII Masking
+      const maskEmail = (email) => {
+        if (!email) return email;
+        const [name, domain] = email.split('@');
+        return `${name[0]}***${name[name.length - 1]}@${domain}`;
+      };
+      
+      const maskPhone = (phone) => {
+        if (!phone) return phone;
+        return `******${phone.slice(-4)}`;
+      };
+
+      safeData = {
+        _id: customer._id,
+        name: customer.name.split(' ')[0], // only return first name
+        phone: maskPhone(customer.phone),
+        email: maskEmail(customer.email),
+        preferences: customer.preferences,
+        loyaltyPoints: customer.loyaltyPoints,
+        loyaltyTier: customer.loyaltyTier,
+        dob: customer.dob,
+        anniversary: customer.anniversary,
+        totalSpent: customer.totalSpent
+      };
     }
-    
-    const Restaurant = require('../models/Restaurant');
-    const restaurant = await Restaurant.findById(restaurantId);
-    const tiers = restaurant?.settings?.loyaltyTiers || { bronzeMax: 3000, silverMax: 8000, goldMax: 15000 };
 
-    let changed = false;
-    let newTier = 'Platinum';
-    if (customer.totalSpent <= tiers.bronzeMax) newTier = 'Bronze';
-    else if (customer.totalSpent <= tiers.silverMax) newTier = 'Silver';
-    else if (customer.totalSpent <= tiers.goldMax) newTier = 'Gold';
-    
-    if (customer.loyaltyTier !== newTier) { customer.loyaltyTier = newTier; changed = true; }
-    
-    let newRfm = 'new';
-    const daysSinceLast = customer.lastVisit ? Math.floor((new Date() - customer.lastVisit) / (1000 * 60 * 60 * 24)) : 0;
-    if (customer.totalOrders >= 10 && customer.totalSpent >= 10000) newRfm = 'champion';
-    else if (customer.totalOrders >= 4) newRfm = 'loyal';
-    else if (daysSinceLast > 30 && customer.totalOrders > 2) newRfm = 'at_risk';
-    else if (daysSinceLast > 60) newRfm = 'lost';
-    
-    if (customer.rfmSegment !== newRfm) { customer.rfmSegment = newRfm; changed = true; }
-    if (changed) { await customer.save(); }
-
-    res.json({ success: true, data: customer });
+    res.json({ success: true, data: safeData });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.getCustomerOrders = async (req, res) => {
+exports.getCustomerOrders = async (req, res, next) => {
   try {
-    const Order = require('../models/Order');
     const { customerId } = req.params;
-    const orders = await Order.find({ customerId })
-      .sort('-createdAt')
-      .limit(10);
-    console.log(`getCustomerOrders for ${customerId} found ${orders.length} orders`);
+    const orders = await CustomerService.getCustomerOrders(customerId, req.user.restaurantId);
     res.json({ success: true, data: orders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };

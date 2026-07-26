@@ -1,11 +1,12 @@
 const MenuCategory = require('../models/MenuCategory');
 const MenuItem = require('../models/MenuItem');
 const Combo = require('../models/Combo');
+const { emitToRestaurant, emitToPublic } = require('../utils/socketHelper');
 
 // ====== CATEGORIES ======
 
 // @desc    Create category
-exports.createCategory = async (req, res) => {
+exports.createCategory = async (req, res, next) => {
   try {
     const count = await MenuCategory.countDocuments({ restaurantId: req.params.restaurantId });
     const category = await MenuCategory.create({
@@ -13,15 +14,15 @@ exports.createCategory = async (req, res) => {
       restaurantId: req.params.restaurantId,
       displayOrder: req.body.displayOrder || count
     });
-    if (req.io) req.io.to(`restaurant_${req.params.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all categories for a restaurant
-exports.getCategories = async (req, res) => {
+exports.getCategories = async (req, res, next) => {
   try {
     const Restaurant = require('../models/Restaurant');
     const restaurant = await Restaurant.findById(req.params.restaurantId);
@@ -36,52 +37,52 @@ exports.getCategories = async (req, res) => {
     }).sort('displayOrder');
     res.json({ success: true, data: categories });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update category
-exports.updateCategory = async (req, res) => {
+exports.updateCategory = async (req, res, next) => {
   try {
     const category = await MenuCategory.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
-    if (req.io) req.io.to(`restaurant_${category.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, category.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: category });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Delete category
-exports.deleteCategory = async (req, res) => {
+exports.deleteCategory = async (req, res, next) => {
   try {
     const category = await MenuCategory.findByIdAndUpdate(req.params.id, { isActive: false });
-    if (req.io && category) req.io.to(`restaurant_${category.restaurantId}`).emit('menuUpdate');
+    if (req.io && category) { emitToRestaurant(req.io, category.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Category removed' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // ====== MENU ITEMS ======
 
 // @desc    Create menu item
-exports.createMenuItem = async (req, res) => {
+exports.createMenuItem = async (req, res, next) => {
   try {
     const item = await MenuItem.create({
       ...req.body,
       restaurantId: req.params.restaurantId,
       image: req.file ? `/uploads/${req.file.filename}` : req.body.image || ''
     });
-    if (req.io) req.io.to(`restaurant_${req.params.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all menu items for a restaurant
-exports.getMenuItems = async (req, res) => {
+exports.getMenuItems = async (req, res, next) => {
   try {
     const Restaurant = require('../models/Restaurant');
     const restaurant = await Restaurant.findById(req.params.restaurantId);
@@ -98,42 +99,42 @@ exports.getMenuItems = async (req, res) => {
     const items = await MenuItem.find(filter)
       .populate('categoryId', 'name')
       .populate('pairsWith', 'name price image isVeg')
-      .sort('displayOrder');
+      .sort('displayOrder').lean();
     res.json({ success: true, data: items });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update menu item
-exports.updateMenuItem = async (req, res) => {
+exports.updateMenuItem = async (req, res, next) => {
   try {
     if (req.file) req.body.image = `/uploads/${req.file.filename}`;
     const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
-    if (req.io) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Toggle availability
-exports.toggleAvailability = async (req, res) => {
+exports.toggleAvailability = async (req, res, next) => {
   try {
     const item = await MenuItem.findById(req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
     item.isAvailable = !item.isAvailable;
     await item.save();
-    if (req.io) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Toggle Meal of the Day
-exports.toggleMealOfDay = async (req, res) => {
+exports.toggleMealOfDay = async (req, res, next) => {
   try {
     const item = await MenuItem.findById(req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
@@ -151,26 +152,26 @@ exports.toggleMealOfDay = async (req, res) => {
       item.mealOfDayDate = today;
     }
     await item.save();
-    if (req.io) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Delete menu item
-exports.deleteMenuItem = async (req, res) => {
+exports.deleteMenuItem = async (req, res, next) => {
   try {
     const item = await MenuItem.findByIdAndUpdate(req.params.id, { isActive: false });
-    if (req.io && item) req.io.to(`restaurant_${item.restaurantId}`).emit('menuUpdate');
+    if (req.io && item) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); emitToPublic(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Item removed' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get full menu (categories with items) - Public
-exports.getFullMenu = async (req, res) => {
+exports.getFullMenu = async (req, res, next) => {
   try {
     const Restaurant = require('../models/Restaurant');
     const branch = await Restaurant.findById(req.params.restaurantId).lean();
@@ -232,17 +233,6 @@ exports.getFullMenu = async (req, res) => {
       isAvailable: true
     }).populate('items.menuItemId', 'name price image isVeg').sort('displayOrder').lean();
 
-    // Get active coupons for the branch
-    const Coupon = require('../models/Coupon');
-    const coupons = await Coupon.find({
-      restaurantId: branch._id,
-      isActive: true,
-      $or: [
-        { expiryDate: { $gte: new Date() } },
-        { expiryDate: null }
-      ]
-    }).lean();
-
     // Get meal of the day items
     const mealOfDayItems = enrichedItems.filter(item => item.isMealOfDay);
 
@@ -250,18 +240,33 @@ exports.getFullMenu = async (req, res) => {
       success: true, 
       data: menu,
       combos: combos,
-      coupons: coupons,
       mealOfDay: mealOfDayItems
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update branch override for a menu item
-exports.updateBranchOverride = async (req, res) => {
+exports.updateBranchOverride = async (req, res, next) => {
   try {
     const { branchId, price, isAvailable, isMealOfDay } = req.body;
+    
+    if (req.user.role !== 'superadmin') {
+      const allowedRestaurants = [req.user.restaurantId?.toString(), ...(req.user.accessibleBranches?.map(b => b.toString()) || [])].filter(Boolean);
+      if (!allowedRestaurants.includes(branchId.toString())) {
+        return res.status(403).json({ success: false, message: 'Not authorized to modify this branch' });
+      }
+    }
+    
+    // Explicit Validation to prevent Negative Price Injection
+    if (price !== undefined) {
+      const parsedPrice = Number(price);
+      if (isNaN(parsedPrice) || parsedPrice < 0) {
+        return res.status(400).json({ success: false, message: 'Price override must be a positive number' });
+      }
+    }
+
     const item = await MenuItem.findById(req.params.id);
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
     
@@ -290,10 +295,10 @@ exports.updateBranchOverride = async (req, res) => {
       }
     }
     
-    if (req.io) req.io.to(`restaurant_${branchId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, branchId, 'menuUpdate'); emitToPublic(req.io, branchId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
@@ -301,11 +306,11 @@ exports.updateBranchOverride = async (req, res) => {
 // ====== COMBOS ======
 
 // @desc    Create combo
-exports.createCombo = async (req, res) => {
+exports.createCombo = async (req, res, next) => {
   try {
     // Calculate original price from items
     const itemIds = req.body.items.map(i => i.menuItemId);
-    const menuItems = await MenuItem.find({ _id: { $in: itemIds } });
+    const menuItems = await MenuItem.find({ _id: { $in: itemIds }, restaurantId: req.params.restaurantId });
     const originalPrice = req.body.items.reduce((sum, comboItem) => {
       const mi = menuItems.find(m => m._id.toString() === comboItem.menuItemId);
       return sum + (mi ? (mi.discountPrice > 0 ? mi.discountPrice : mi.price) * (comboItem.quantity || 1) : 0);
@@ -320,15 +325,15 @@ exports.createCombo = async (req, res) => {
       originalPrice,
       isVeg
     });
-    if (req.io) req.io.to(`restaurant_${req.params.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); emitToPublic(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: combo });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get combos for a restaurant
-exports.getCombos = async (req, res) => {
+exports.getCombos = async (req, res, next) => {
   try {
     const combos = await Combo.find({
       restaurantId: req.params.restaurantId,
@@ -336,17 +341,17 @@ exports.getCombos = async (req, res) => {
     }).populate('items.menuItemId', 'name price image isVeg discountPrice').sort('displayOrder');
     res.json({ success: true, data: combos });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update combo
-exports.updateCombo = async (req, res) => {
+exports.updateCombo = async (req, res, next) => {
   try {
     // Recalculate original price if items changed
     if (req.body.items) {
       const itemIds = req.body.items.map(i => i.menuItemId);
-      const menuItems = await MenuItem.find({ _id: { $in: itemIds } });
+      const menuItems = await MenuItem.find({ _id: { $in: itemIds }, restaurantId: req.params.restaurantId });
       req.body.originalPrice = req.body.items.reduce((sum, comboItem) => {
         const mi = menuItems.find(m => m._id.toString() === comboItem.menuItemId);
         return sum + (mi ? (mi.discountPrice > 0 ? mi.discountPrice : mi.price) * (comboItem.quantity || 1) : 0);
@@ -355,20 +360,20 @@ exports.updateCombo = async (req, res) => {
     }
     const combo = await Combo.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!combo) return res.status(404).json({ success: false, message: 'Combo not found' });
-    if (req.io) req.io.to(`restaurant_${combo.restaurantId}`).emit('menuUpdate');
+    if (req.io) { emitToRestaurant(req.io, combo.restaurantId, 'menuUpdate'); emitToPublic(req.io, combo.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: combo });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Delete combo
-exports.deleteCombo = async (req, res) => {
+exports.deleteCombo = async (req, res, next) => {
   try {
     const combo = await Combo.findByIdAndUpdate(req.params.id, { isActive: false });
-    if (req.io && combo) req.io.to(`restaurant_${combo.restaurantId}`).emit('menuUpdate');
+    if (req.io && combo) { emitToRestaurant(req.io, combo.restaurantId, 'menuUpdate'); emitToPublic(req.io, combo.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Combo removed' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };

@@ -53,7 +53,7 @@ export default function TableManagement() {
         socket.off('tableUpdate', handleUpdate);
       };
     }
-  }, [socket]);
+  }, [socket, activeBranch]);
 
   const [waiters, setWaiters] = useState([]);
 
@@ -288,9 +288,9 @@ export default function TableManagement() {
       {/* Add Table Modal */}
       {showModal && <TableModal onSave={handleCreate} onClose={() => setShowModal(false)} />}
 
-      {/* Table Detail / Bill Modal */}
       {selectedTable && (
         <TableDetailModal
+          user={user}
           table={selectedTable}
           order={getTableOrder(selectedTable)}
           restaurant={activeBranch}
@@ -316,7 +316,7 @@ export default function TableManagement() {
   );
 }
 
-function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, onClose, onPayment, onSplitBill, onMarkServed, onStatusChange }) {
+function TableDetailModal({ user, table, order, restaurant, waiters, onAssignWaiter, onClose, onPayment, onSplitBill, onMarkServed, onStatusChange }) {
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [assignForStatus, setAssignForStatus] = useState('occupied'); // 'occupied' or 'reserved'
 
@@ -456,7 +456,7 @@ function TableDetailModal({ table, order, restaurant, waiters, onAssignWaiter, o
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {order.status === 'ready' && (<button className="btn btn-secondary btn-sm" onClick={() => onMarkServed(order._id)}>🍽️ Mark Served</button>)}
-              {order.paymentStatus !== 'paid' && (
+              {order.paymentStatus !== 'paid' && user?.role !== 'waiter' && (
                 <>
                   <button className="btn btn-sm" style={{ background: '#00c853', color: '#000', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'cash')}><HiOutlineCash /> Cash</button>
                   <button className="btn btn-sm" style={{ background: '#6c5ce7', color: '#fff', fontWeight: 700, flex: 1 }} onClick={() => onPayment(order._id, 'upi')}>📱 UPI</button>

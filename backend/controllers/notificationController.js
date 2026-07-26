@@ -3,7 +3,7 @@ const Restaurant = require('../models/Restaurant');
 
 // @desc    Get notifications for current user's role
 // @route   GET /api/notifications/:restaurantId
-exports.getNotifications = async (req, res) => {
+exports.getNotifications = async (req, res, next) => {
   try {
     const { restaurantId } = req.params;
     
@@ -28,13 +28,13 @@ exports.getNotifications = async (req, res) => {
 
     res.json({ success: true, data: notifications, unreadCount });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Mark a single notification as read
 // @route   POST /api/notifications/:id/read
-exports.markAsRead = async (req, res) => {
+exports.markAsRead = async (req, res, next) => {
   try {
     const notification = await Notification.findById(req.params.id);
     if (!notification) return res.status(404).json({ success: false, message: 'Notification not found' });
@@ -46,13 +46,13 @@ exports.markAsRead = async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Mark all fetched notifications as read
 // @route   POST /api/notifications/:restaurantId/read-all
-exports.markAllAsRead = async (req, res) => {
+exports.markAllAsRead = async (req, res, next) => {
   try {
     const { restaurantId } = req.params;
     const role = req.user.role;
@@ -75,6 +75,6 @@ exports.markAllAsRead = async (req, res) => {
 
     res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };

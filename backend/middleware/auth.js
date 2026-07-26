@@ -2,10 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
 const protect = async (req, res, next) => {
-  let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
+  let token = req.cookies.token;
   if (!token) {
     return res.status(401).json({ success: false, message: 'Not authorized, no token' });
   }
@@ -34,10 +31,7 @@ const authorize = (...roles) => {
 };
 
 const optionalProtect = async (req, res, next) => {
-  let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
+  let token = req.cookies.token;
   if (!token) {
     return next();
   }
@@ -54,4 +48,72 @@ const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE || '7d' });
 };
 
-module.exports = { protect, optionalProtect, authorize, generateToken };
+const tenantCheck = (Model = null) => {
+  return async (req, res, next) => {
+    if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
+    if (req.user.role === 'superadmin') return next();
+
+    let targetRestaurantId = null;
+
+    if (Model) {
+      const id = req.params.id || req.params.orderId || req.params.customerId || req.params.itemId || req.params.staffId;
+      if (id) {
+        try {
+          const doc = await Model.findById(id).select('restaurantId');
+          if (doc) {
+            targetRestaurantId = doc.restaurantId.toString();
+          } else {
+            return res.status(404).json({ success: false, message: 'Resource not found' });
+          }
+        } catch (e) {
+          return res.status(400).json({ success: false, message: 'Invalid ID' });
+        }
+      }
+    }
+
+    if (!targetRestaurantId) {
+      if (req.params.restaurantId) {
+        targetRestaurantId = req.params.restaurantId;
+      }
+    }
+
+    if (req.body && req.body.restaurantId) {
+      const bodyRestId = req.body.restaurantId.toString();
+      if (!targetRestaurantId) {
+        targetRestaurantId = bodyRestId;
+      } else if (targetRestaurantId.toString() !== bodyRestId) {
+        return res.status(403).json({ success: false, message: 'Tenant ID mismatch: Body payload does not match resource tenant' });
+      }
+    }
+
+    if (!targetRestaurantId) {
+      return next(); 
+    }
+
+    const hasAccess = 
+      (req.user.restaurantId && req.user.restaurantId.toString() === targetRestaurantId) || 
+      (req.user.accessibleBranches && req.user.accessibleBranches.map(id => id.toString()).includes(targetRestaurantId));
+
+    if (!hasAccess) {
+      return res.status(403).json({ success: false, message: 'Access denied: Tenant isolation enforced.' });
+    }
+
+    next();
+  };
+};
+
+const CONSTANTS = require('../config/constants');
+
+const preventRoleEscalation = (req, res, next) => {
+  if (req.body.role) {
+    const requesterLevel = CONSTANTS.ROLE_HIERARCHY[req.user.role] || 0;
+    const targetLevel = CONSTANTS.ROLE_HIERARCHY[req.body.role] || 0;
+    
+    if (req.user.role !== 'superadmin' && targetLevel >= requesterLevel) {
+      return res.status(403).json({ success: false, message: 'Cannot elevate privileges to or above your own level' });
+    }
+  }
+  next();
+};
+
+module.exports = { protect, optionalProtect, authorize, generateToken, tenantCheck, preventRoleEscalation };

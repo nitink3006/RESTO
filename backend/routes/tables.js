@@ -1,15 +1,33 @@
 const express = require('express');
 const router = express.Router();
+const rateLimit = require('express-rate-limit');
 const { createTable, getTables, updateTable, updateTableStatus, deleteTable, getAvailableTables, occupyTable, getPublicTable } = require('../controllers/tableController');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, authorize, tenantCheck } = require('../middleware/auth');
+const Table = require('../models/Table');
 
-router.post('/:restaurantId', protect, authorize('owner', 'superadmin'), createTable);
-router.get('/:restaurantId', protect, authorize('owner', 'staff', 'waiter', 'superadmin'), getTables);
-router.get('/:restaurantId/available', getAvailableTables);
-router.get('/public/:id', getPublicTable);
-router.patch('/:id/occupy', occupyTable);
-router.put('/:id', protect, authorize('owner', 'superadmin'), updateTable);
-router.patch('/:id/status', protect, authorize('owner', 'staff', 'waiter', 'superadmin'), updateTableStatus);
-router.delete('/:id', protect, authorize('owner', 'superadmin'), deleteTable);
+const publicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // limit each IP to 20 requests per windowMs
+  message: { success: false, message: 'Too many requests, please try again later.' }
+});
+
+const occupyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3, // only allow 3 occupy requests per IP to prevent spamming
+  message: { success: false, message: 'Too many occupy attempts. Please wait.' }
+});
+
+const validateRequest = require('../middleware/validateRequest');
+const { occupyTableSchema, createTableSchema, updateTableSchema } = require('../validations/table.validation');
+
+router.post('/:restaurantId', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(), validateRequest(createTableSchema), createTable);
+router.get('/:restaurantId', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(), getTables);
+router.get('/:restaurantId/available', publicLimiter, getAvailableTables);
+router.get('/public/:id', publicLimiter, getPublicTable);
+router.patch('/public/:id/occupy', occupyLimiter, validateRequest(occupyTableSchema), occupyTable);
+router.patch('/:id/occupy', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(Table), validateRequest(occupyTableSchema), occupyTable);
+router.put('/:id', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(Table), validateRequest(updateTableSchema), updateTable);
+router.patch('/:id/status', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(Table), updateTableStatus);
+router.delete('/:id', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(Table), deleteTable);
 
 module.exports = router;

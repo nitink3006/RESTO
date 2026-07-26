@@ -1,86 +1,103 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { api } from '../services/api';
 
 const AuthContext = createContext(null);
-const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
+export const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token'));
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (token) {
-      fetchUser();
-    } else {
-      setLoading(false);
-    }
-  }, [token]);
+    const initApp = async () => {
+      try {
+        const res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+        const data = await res.json();
+        window.csrfToken = data.csrfToken;
+      } catch (err) {
+        console.error('Failed to fetch CSRF token', err);
+      }
+      await fetchUser();
+    };
+    initApp();
+  }, []);
 
   const fetchUser = async () => {
     try {
-      const res = await fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      // Use standard fetch with credentials since api.js methods might be circular
+      const res = await fetch(`${API}/auth/me`, { credentials: 'include' });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setUser(data.data);
-        // Fetch restaurant
-        const rRes = await fetch(`${API}/restaurants/my/restaurant`, { headers: { Authorization: `Bearer ${token}` } });
+        const rRes = await fetch(`${API}/restaurants/my/restaurant`, { credentials: 'include' });
         const rData = await rRes.json();
         if (rData.success) setRestaurant(rData.data);
       } else {
-        logout();
+        setUser(null);
       }
     } catch (err) {
       console.error(err);
+      setUser(null);
     } finally {
       setLoading(false);
     }
   };
 
   const login = async (email, password) => {
-    const res = await fetch(`${API}/auth/login`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json();
-    if (data.success) {
-      localStorage.setItem('token', data.data.token);
-      setToken(data.data.token);
-      setUser(data.data.user);
-      return { success: true };
+    try {
+      const res = await fetch(`${API}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
+        body: JSON.stringify({ email, password }),
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setUser(data.data.user);
+        await fetchUser(); // get restaurant
+        return { success: true };
+      }
+      return { success: false, message: data.message };
+    } catch (err) {
+      return { success: false, message: err.message };
     }
-    return { success: false, message: data.message };
   };
 
   const register = async (userData) => {
-    const res = await fetch(`${API}/auth/register`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userData)
-    });
-    const data = await res.json();
-    if (data.success) {
-      localStorage.setItem('token', data.data.token);
-      setToken(data.data.token);
-      setUser(data.data.user);
-      return { success: true };
+    try {
+      const res = await fetch(`${API}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (data.success) {
+        setUser(data.data.user);
+        return { success: true };
+      }
+      return { success: false, message: data.message };
+    } catch (err) {
+      return { success: false, message: err.message };
     }
-    return { success: false, message: data.message };
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
+  const logout = async () => {
+    try {
+      await fetch(`${API}/auth/logout`, { credentials: 'include' });
+    } catch (e) {
+      console.error(e);
+    }
     setUser(null);
     setRestaurant(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, restaurant, setRestaurant, loading, login, register, logout, fetchUser }}>
-      {children}
+    <AuthContext.Provider value={{ user, restaurant, setRestaurant, login, register, logout, loading }}>
+      {!loading && children}
     </AuthContext.Provider>
   );
 }
 
 export const useAuth = () => useContext(AuthContext);
-export { API };
-

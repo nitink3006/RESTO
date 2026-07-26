@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { getPlans, createPlan, updatePlan, deletePlan } = require('../controllers/planController');
-const { protect } = require('../middleware/auth');
+const { protect, authorize } = require('../middleware/auth');
 
 router.get('/', getPlans);
-router.post('/', protect, createPlan);
-router.put('/:id', protect, updatePlan);
-router.delete('/:id', protect, deletePlan);
+router.post('/', protect, authorize('superadmin'), createPlan);
+router.put('/:id', protect, authorize('superadmin'), updatePlan);
+router.delete('/:id', protect, authorize('superadmin'), deletePlan);
 
 module.exports = router;

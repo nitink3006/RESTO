@@ -26,7 +26,24 @@ const customerSchema = new mongoose.Schema({
   isActive: { type: Boolean, default: true }
 }, { timestamps: true });
 
+const crypto = require('crypto');
+
+customerSchema.pre('save', function (next) {
+  if (!this.isModified('sessionToken') || !this.sessionToken) {
+    return next();
+  }
+  // Prevent hijacking by storing one-way hash
+  this.sessionToken = crypto.createHash('sha256').update(this.sessionToken).digest('hex');
+  next();
+});
+
+customerSchema.methods.matchSessionToken = function (enteredToken) {
+  const hashedToken = crypto.createHash('sha256').update(enteredToken).digest('hex');
+  return hashedToken === this.sessionToken;
+};
+
 customerSchema.index({ restaurantId: 1, phone: 1 });
+customerSchema.index({ restaurantId: 1, totalSpent: -1 });
 customerSchema.index({ sessionToken: 1 });
 
 module.exports = mongoose.model('Customer', customerSchema);

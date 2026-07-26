@@ -6,122 +6,29 @@ const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
 const { sendNotification } = require('../utils/notificationHelper');
 
-// Helper for RFM and Loyalty
-const updateCustomerRFM = async (customerId, order, rewardPercent = 10) => {
-  const cust = await Customer.findById(customerId);
-  if (!cust) return;
-  
-  cust.loyaltyPoints += Math.floor(order.total * (rewardPercent / 100));
-  cust.totalSpent += order.total; 
-  cust.totalOrders += 1;
-  cust.lastVisit = new Date();
-  
-  const restaurant = await Restaurant.findById(order.restaurantId);
-  const tiers = restaurant?.settings?.loyaltyTiers || { bronzeMax: 3000, silverMax: 8000, goldMax: 15000 };
-
-  // Tier Gamification
-  if (cust.totalSpent <= tiers.bronzeMax) cust.loyaltyTier = 'Bronze';
-  else if (cust.totalSpent <= tiers.silverMax) cust.loyaltyTier = 'Silver';
-  else if (cust.totalSpent <= tiers.goldMax) cust.loyaltyTier = 'Gold';
-  else cust.loyaltyTier = 'Platinum';
-
-  // RFM Segmentation Engine
-  const daysSinceLast = cust.lastVisit ? Math.floor((new Date() - cust.lastVisit) / (1000 * 60 * 60 * 24)) : 0;
-  if (cust.totalOrders >= 10 && cust.totalSpent >= 10000) cust.rfmSegment = 'champion';
-  else if (cust.totalOrders >= 4) cust.rfmSegment = 'loyal';
-  else if (daysSinceLast > 30 && cust.totalOrders > 2) cust.rfmSegment = 'at_risk';
-  else if (daysSinceLast > 60) cust.rfmSegment = 'lost';
-  else cust.rfmSegment = 'new';
-  
-  // Update Favorites
-  order.items.forEach(item => {
-    if (!cust.preferences.favoriteItems.includes(item.menuItemId)) {
-      cust.preferences.favoriteItems.push(item.menuItemId);
-    }
-  });
-
-  await cust.save();
-};
-
-/**
- * Smart auto-assignment helper.
- * Finds the best kitchen staff member for a new order based on:
- *  1. Staff with 0 active orders (top priority)
- *  2. If all busy, pick the one whose orders are closest to completion
- *     (highest ratio of ready/preparing orders)
- *  3. Tiebreak: fewest total active orders
- */
-async function findBestKitchenMember(restaurantId) {
-  const kitchenMembers = await User.find({ restaurantId, role: 'kitchen', isActive: true });
-  if (kitchenMembers.length === 0) return null;
-
-  const memberScores = await Promise.all(
-    kitchenMembers.map(async (member) => {
-      const activeOrders = await Order.find({
-        restaurantId,
-        assignedTo: member._id,
-        status: { $nin: ['completed', 'cancelled'] }
-      }).select('status');
-
-      const total = activeOrders.length;
-      const readyCount = activeOrders.filter(o => ['ready', 'served'].includes(o.status)).length;
-      const preparingCount = activeOrders.filter(o => o.status === 'preparing').length;
-
-      // Completion proximity score: higher = closer to finishing current work
-      // Staff with 0 orders get Infinity score (top priority)
-      const completionScore = total === 0
-        ? Infinity
-        : (readyCount * 3 + preparingCount * 1) / total;
-
-      return { memberId: member._id, total, completionScore };
-    })
-  );
-
-  // Sort: highest completionScore first, then fewest total orders
-  memberScores.sort((a, b) => {
-    if (b.completionScore !== a.completionScore) return b.completionScore - a.completionScore;
-    return a.total - b.total;
-  });
-
-  return memberScores[0].memberId;
-}
-
-/**
- * Auto-assign all unassigned active orders in a restaurant.
- * Called after order creation and after order completion/cancellation.
- */
-async function autoAssignUnassignedOrders(restaurantId, io) {
-  const kitchenMembers = await User.find({ restaurantId, role: 'kitchen', isActive: true });
-  if (kitchenMembers.length === 0) return;
-
-  const unassigned = await Order.find({
-    restaurantId,
-    assignedTo: null,
-    status: { $nin: ['completed', 'cancelled'] }
-  }).sort('createdAt');
-
-  for (const order of unassigned) {
-    const bestMember = await findBestKitchenMember(restaurantId);
-    if (!bestMember) break;
-
-    order.assignedTo = bestMember;
-    order.assignedAt = new Date();
-    await order.save();
-
-    if (io) {
-      const populated = await Order.findById(order._id)
-        .populate('customerId', 'name phone')
-        .populate('tableId', 'tableNumber')
-        .populate('assignedTo', 'name');
-      io.to(`kitchen_${bestMember}`).emit('kitchenOrderAssigned', populated);
-      io.to(`restaurant_${restaurantId}`).emit('orderReassigned', populated);
-    }
-  }
-}
+const LoyaltyService = require('../services/LoyaltyService');
+const StaffService = require('../services/StaffService');
 
 exports.createOrder = async (req, res) => {
   try {
-    const { restaurantId, tableId, items, orderType, customerInfo, waiterNotes, source, status, paymentStatus, paymentMethod } = req.body;
+    const { restaurantId, tableId, items, orderType, customerInfo, waiterNotes, source } = req.body;
+    let { status, paymentStatus, paymentMethod } = req.body;
+
+    if (!req.user || !['owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'].includes(req.user.role)) {
+      status = 'pending';
+      paymentStatus = 'unpaid';
+      paymentMethod = '';
+    } else if (req.user.role !== 'superadmin') {
+      const u = req.user;
+      const hasAccess = 
+        (u.restaurantId && u.restaurantId.toString() === restaurantId.toString()) || 
+        (u.accessibleBranches && u.accessibleBranches.map(id => id.toString()).includes(restaurantId.toString()));
+        
+      if (!hasAccess) {
+        return res.status(403).json({ success: false, message: 'Cross-tenant order creation is strictly prohibited.' });
+      }
+    }
+
     const restaurant = await Restaurant.findById(restaurantId);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
 
@@ -157,8 +64,11 @@ exports.createOrder = async (req, res) => {
     let estimatedPrepTime = 0;
     
     for (const item of items) {
+      if (!item.quantity || item.quantity <= 0 || !Number.isInteger(Number(item.quantity)) || item.quantity > 100) {
+        return res.status(400).json({ success: false, message: 'Invalid item quantity (max 100)' });
+      }
       const menuItem = await MenuItem.findById(item.menuItemId);
-      if (!menuItem || !menuItem.isAvailable) continue;
+      if (!menuItem || !menuItem.isAvailable || menuItem.restaurantId.toString() !== restaurantId.toString()) continue;
       const itemPrice = menuItem.discountPrice > 0 ? menuItem.discountPrice : menuItem.price;
       let custTotal = 0;
       if (item.customizations) custTotal = item.customizations.reduce((s, c) => s + (c.price || 0), 0);
@@ -173,8 +83,7 @@ exports.createOrder = async (req, res) => {
         quantity: item.quantity, customizations: item.customizations || [],
         notes: item.notes || '', isVeg: menuItem.isVeg, status: initialItemStatus
       });
-      menuItem.salesCount += item.quantity;
-      await menuItem.save();
+      await MenuItem.findByIdAndUpdate(menuItem._id, { $inc: { salesCount: item.quantity } });
     }
 
     const taxAmount = subtotal * (restaurant.settings.taxRate / 100);
@@ -188,8 +97,7 @@ exports.createOrder = async (req, res) => {
       if (coupon && (!coupon.expiryDate || new Date(coupon.expiryDate) >= new Date()) && subtotal >= coupon.minOrderValue && (coupon.usageLimit === 0 || coupon.usedCount < coupon.usageLimit)) {
         discount = coupon.discountType === 'flat' ? coupon.discountValue : subtotal * (coupon.discountValue / 100);
         if (coupon.discountType === 'percentage' && coupon.maxDiscount > 0 && discount > coupon.maxDiscount) discount = coupon.maxDiscount;
-        coupon.usedCount += 1;
-        await coupon.save();
+        await Coupon.findByIdAndUpdate(coupon._id, { $inc: { usedCount: 1 } });
       }
     }
 
@@ -208,7 +116,7 @@ exports.createOrder = async (req, res) => {
     const total = Math.max(0, subtotal + taxAmount + serviceCharge - discount);
 
     // Smart auto-assign to best available kitchen member
-    const assignedTo = await findBestKitchenMember(restaurantId);
+    const assignedTo = await StaffService.findBestKitchenMember(restaurantId);
 
     // Auto-assign waiter from table if assigned
     let createdBy = source === 'qr-menu' ? null : (req.user?._id || null);
@@ -259,7 +167,7 @@ exports.createOrder = async (req, res) => {
 
     // Trigger RFM if paid immediately
     if (order.paymentStatus === 'paid' && order.customerId) {
-      await updateCustomerRFM(order.customerId, order, restaurant.settings?.loyaltyRewardPercent || 10);
+      await LoyaltyService.updateCustomerRFM(order.customerId, order, restaurant.settings?.loyaltyRewardPercent || 10);
     }
 
     const populated = await Order.findById(order._id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('assignedTo', 'name').populate('createdBy', 'name');
@@ -328,7 +236,7 @@ exports.updateOrderStatus = async (req, res) => {
     // When an order completes or is cancelled, auto-assign any unassigned orders
     // to the now-freed kitchen staff member
     if (['completed', 'cancelled', 'served'].includes(req.body.status)) {
-      await autoAssignUnassignedOrders(order.restaurantId, req.io);
+      await StaffService.autoAssignUnassignedOrders(order.restaurantId, req.io);
     }
     
     // Notifications
@@ -381,7 +289,7 @@ exports.updateItemStatus = async (req, res) => {
     // When order transitions to served/ready, try auto-assigning unassigned orders
     // since this staff member is about to free up
     if (['ready', 'served'].includes(order.status) && previousStatus !== order.status) {
-      await autoAssignUnassignedOrders(order.restaurantId, req.io);
+      await StaffService.autoAssignUnassignedOrders(order.restaurantId, req.io);
     }
 
     res.json({ success: true, data: order });
@@ -406,7 +314,7 @@ exports.updatePayment = async (req, res) => {
         if (req.io) req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
       }
       if (order.customerId) {
-        await updateCustomerRFM(order.customerId, order);
+        await LoyaltyService.updateCustomerRFM(order.customerId, order);
       }
 
       // Inventory Auto-Deduction Engine (Recipe Management)
@@ -440,7 +348,7 @@ exports.updatePayment = async (req, res) => {
 
     // When payment completes the order, auto-assign any unassigned orders
     if (req.body.paymentStatus === 'paid') {
-      await autoAssignUnassignedOrders(order.restaurantId, req.io);
+      await StaffService.autoAssignUnassignedOrders(order.restaurantId, req.io);
       
       // Payment notification
       const custName = order.customerInfo?.name || 'Walk-in';
@@ -459,10 +367,54 @@ exports.updatePayment = async (req, res) => {
   }
 };
 
+const { maskPII } = require('../utils/piiHelper');
+
 exports.getOrder = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('createdBy', 'name').populate('assignedTo', 'name');
+    const order = await Order.findById(req.params.id)
+      .populate('customerId', 'name phone')
+      .populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } })
+      .populate('createdBy', 'name')
+      .populate('assignedTo', 'name')
+      .lean();
+      
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    
+    // Authorization Check
+    if (req.user) {
+      if (req.user.role !== 'superadmin') {
+        const userRestId = req.user.restaurantId?.toString();
+        const accessible = req.user.accessibleBranches?.map(b => b.toString()) || [];
+        const orderRestId = order.restaurantId.toString();
+        if (userRestId !== orderRestId && !accessible.includes(orderRestId)) {
+          return res.status(403).json({ success: false, message: 'Not authorized to view orders from another restaurant' });
+        }
+      }
+    } else {
+      // Unauthenticated customer request: verify sessionToken
+      const token = req.headers['x-session-token'] || req.query.sessionToken;
+      let authorizedCustomer = false;
+      if (order.customerId) {
+        const customer = await Customer.findById(order.customerId);
+        if (customer && customer.sessionToken && token && customer.matchSessionToken(token)) {
+          authorizedCustomer = true;
+        }
+      }
+      if (!authorizedCustomer) {
+        return res.status(403).json({ success: false, message: 'Not authorized: Valid customer session token required to view order details' });
+      }
+
+      // Protect PII for public customer view
+      if (order.customerInfo) {
+        order.customerInfo.name = maskPII(order.customerInfo.name, 'name');
+        order.customerInfo.phone = maskPII(order.customerInfo.phone, 'phone');
+      }
+      if (order.customerId) {
+        order.customerId.name = maskPII(order.customerId.name, 'name');
+        order.customerId.phone = maskPII(order.customerId.phone, 'phone');
+      }
+    }
+    
     res.json({ success: true, data: order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -485,8 +437,11 @@ exports.addItemsToOrder = async (req, res) => {
     const newItems = [];
     
     for (const item of items) {
+      if (!item.quantity || item.quantity <= 0 || !Number.isInteger(Number(item.quantity)) || item.quantity > 100) {
+        return res.status(400).json({ success: false, message: 'Invalid item quantity (max 100)' });
+      }
       const menuItem = await MenuItem.findById(item.menuItemId);
-      if (!menuItem || !menuItem.isAvailable) continue;
+      if (!menuItem || !menuItem.isAvailable || menuItem.restaurantId.toString() !== order.restaurantId.toString()) continue;
       
       const itemPrice = menuItem.discountPrice > 0 ? menuItem.discountPrice : menuItem.price;
       additionalSubtotal += itemPrice * item.quantity;
@@ -542,88 +497,123 @@ exports.addItemsToOrder = async (req, res) => {
 exports.getAnalytics = async (req, res) => {
   try {
     const { restaurantId } = req.params;
-    const { startDate, endDate } = req.query;
+    let { startDate, endDate } = req.query;
     
-    let query = { restaurantId };
-    if (startDate && endDate) {
-      const start = new Date(startDate);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(endDate);
-      end.setHours(23, 59, 59, 999);
-      query.createdAt = { $gte: start, $lte: end };
+    if (!startDate || !endDate) {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - 30);
+      startDate = start.toISOString();
+      endDate = end.toISOString();
     }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
     
-    const allOrders = await Order.find(query).sort('-createdAt');
+    const MAX_DAYS = 92;
+    const diffTime = Math.abs(end - start);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays > MAX_DAYS) {
+      return res.status(400).json({ success: false, message: `Analytics range cannot exceed ${MAX_DAYS} days to maintain system performance.` });
+    }
 
-    const completed = allOrders.filter(o => o.status === 'completed');
-    const totalRevenue = completed.reduce((s, o) => s + o.total, 0);
-    const totalOrders = allOrders.length;
+    start.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    
+    const mongoose = require('mongoose');
+    const restId = new mongoose.Types.ObjectId(restaurantId);
 
-    // Group revenue by date based on the orders fetched
-    const revenueMap = {};
-    for (const o of completed) {
-      const dateStr = new Date(o.createdAt).toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
-      if (!revenueMap[dateStr]) {
-        revenueMap[dateStr] = { date: dateStr, revenue: 0, count: 0, rawDate: new Date(o.createdAt).setHours(0, 0, 0, 0) };
+    // 1. Overall stats and status/type/payment breakdowns
+    const overallAgg = await Order.aggregate([
+      { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end } } },
+      { $group: { 
+          _id: null, 
+          totalOrders: { $sum: 1 },
+          completedOrders: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } },
+          totalRevenue: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$total', 0] } },
+          
+          pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+          preparing: { $sum: { $cond: [{ $eq: ['$status', 'preparing'] }, 1, 0] } },
+          ready: { $sum: { $cond: [{ $eq: ['$status', 'ready'] }, 1, 0] } },
+          served: { $sum: { $cond: [{ $eq: ['$status', 'served'] }, 1, 0] } },
+          cancelled: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+
+          cash: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'completed'] }, { $eq: ['$paymentMethod', 'cash'] }] }, 1, 0] } },
+          card: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'completed'] }, { $eq: ['$paymentMethod', 'card'] }] }, 1, 0] } },
+          upi: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'completed'] }, { $eq: ['$paymentMethod', 'upi'] }] }, 1, 0] } },
+
+          dineIn: { $sum: { $cond: [{ $eq: ['$orderType', 'dine-in'] }, 1, 0] } },
+          takeaway: { $sum: { $cond: [{ $eq: ['$orderType', 'takeaway'] }, 1, 0] } },
+          delivery: { $sum: { $cond: [{ $eq: ['$orderType', 'delivery'] }, 1, 0] } }
+        } 
       }
-      revenueMap[dateStr].revenue += o.total;
-      revenueMap[dateStr].count += 1;
-    }
-    
-    const revenueByDay = Object.values(revenueMap).sort((a, b) => a.rawDate - b.rawDate).map(d => ({
-      date: d.date,
+    ]);
+
+    const stats = overallAgg[0] || { 
+      totalOrders: 0, completedOrders: 0, totalRevenue: 0, 
+      pending: 0, preparing: 0, ready: 0, served: 0, cancelled: 0,
+      cash: 0, card: 0, upi: 0, dineIn: 0, takeaway: 0, delivery: 0 
+    };
+
+    // 2. Revenue by day
+    const dailyAgg = await Order.aggregate([
+      { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end }, status: 'completed' } },
+      { $group: { 
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } }, 
+          revenue: { $sum: "$total" },
+          count: { $sum: 1 }
+        } 
+      },
+      { $sort: { _id: 1 } }
+    ]);
+
+    const revenueByDay = dailyAgg.map(d => ({
+      date: new Date(d._id).toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' }),
       revenue: d.revenue,
       count: d.count
     }));
 
-    // Top selling items
-    const itemMap = {};
-    for (const order of allOrders) {
-      for (const item of order.items) {
-        if (!itemMap[item.name]) itemMap[item.name] = { name: item.name, qty: 0, revenue: 0 };
-        itemMap[item.name].qty += item.quantity;
-        itemMap[item.name].revenue += item.price * item.quantity;
-      }
-    }
-    const topItems = Object.values(itemMap).sort((a, b) => b.qty - a.qty).slice(0, 5);
+    // 3. Top selling items
+    const topItemsAgg = await Order.aggregate([
+      { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end } } },
+      { $unwind: "$items" },
+      { $group: { 
+          _id: "$items.name", 
+          qty: { $sum: "$items.quantity" },
+          revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } }
+        } 
+      },
+      { $sort: { qty: -1 } },
+      { $limit: 5 },
+      { $project: { name: "$_id", qty: 1, revenue: 1, _id: 0 } }
+    ]);
+    const topItems = topItemsAgg;
 
-    // Orders by status
-    const statusBreakdown = {
-      pending: allOrders.filter(o => o.status === 'pending').length,
-      preparing: allOrders.filter(o => o.status === 'preparing').length,
-      ready: allOrders.filter(o => o.status === 'ready').length,
-      served: allOrders.filter(o => o.status === 'served').length,
-      completed: completed.length,
-      cancelled: allOrders.filter(o => o.status === 'cancelled').length,
-    };
-
-    // Payment method breakdown
-    const paymentBreakdown = {};
-    for (const o of completed) {
-      const m = o.paymentMethod || 'cash';
-      paymentBreakdown[m] = (paymentBreakdown[m] || 0) + 1;
-    }
-
-    // Popular hours
+    // 4. Popular hours
+    const hoursAgg = await Order.aggregate([
+      { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end } } },
+      { $group: { _id: { $hour: { date: "$createdAt", timezone: "+05:30" } }, count: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]);
+    
     const hours = {};
     for (let i = 0; i < 24; i++) hours[i] = 0;
-    for (const o of allOrders) {
-      const h = new Date(o.createdAt).getHours();
-      hours[h]++;
-    }
+    hoursAgg.forEach(h => { hours[h._id] = h.count; });
     const popularHours = Object.entries(hours).map(([hour, count]) => ({ hour: parseInt(hour), count }));
 
-    // Order Type Breakdown
-    const typeBreakdown = {};
-    for (const o of allOrders) {
-      const t = o.orderType || 'dine-in';
-      typeBreakdown[t] = (typeBreakdown[t] || 0) + 1;
-    }
+    const statusBreakdown = {
+      pending: stats.pending, preparing: stats.preparing, ready: stats.ready, 
+      served: stats.served, completed: stats.completedOrders, cancelled: stats.cancelled
+    };
+    
+    const paymentBreakdown = { cash: stats.cash, card: stats.card, upi: stats.upi };
+    const typeBreakdown = { 'dine-in': stats.dineIn, takeaway: stats.takeaway, delivery: stats.delivery };
 
     res.json({
       success: true,
       data: {
-        summary: { totalRevenue, totalOrders, completedOrders: completed.length, avgOrderValue: completed.length ? totalRevenue / completed.length : 0 },
+        summary: { totalRevenue: stats.totalRevenue, totalOrders: stats.totalOrders, completedOrders: stats.completedOrders, avgOrderValue: stats.completedOrders ? stats.totalRevenue / stats.completedOrders : 0 },
         revenueByDay,
         topItems,
         statusBreakdown,
@@ -748,13 +738,26 @@ exports.reassignOrder = async (req, res) => {
 // @access  Public (QR menu) or Private
 exports.submitReview = async (req, res) => {
   try {
-    const { rating, comment, itemRatings } = req.body;
+    const { rating, comment, itemRatings, sessionToken } = req.body;
     
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     
     if (order.feedback && order.feedback.rating) {
       return res.status(400).json({ success: false, message: 'Review already submitted' });
+    }
+
+    // Verify Session or Authenticated User
+    if (!req.user) {
+      const tokenHeader = req.headers['x-session-token'] || sessionToken;
+      if (order.customerId) {
+        const customer = await Customer.findById(order.customerId);
+        if (customer && customer.sessionToken) {
+          if (!tokenHeader || !customer.matchSessionToken(tokenHeader)) {
+            return res.status(403).json({ success: false, message: 'Unauthorized review attempt: Invalid session token' });
+          }
+        }
+      }
     }
 
     order.feedback = {

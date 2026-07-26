@@ -43,7 +43,7 @@ export default function OrdersPage() {
         socket.off('orderUpdate', handleUpdate);
       };
     }
-  }, [socket]);
+  }, [socket, activeBranch]);
 
   const loadOrders = async () => {
     const res = await api.getOrders(activeBranch._id);
@@ -340,7 +340,7 @@ export default function OrdersPage() {
               {selectedOrder.status === 'ready' && (
                 <button className="btn btn-primary btn-sm" onClick={() => { handleStatusUpdate(selectedOrder._id, 'served'); setSelectedOrder(null); }}>🍽️ Mark Served</button>
               )}
-              {selectedOrder.paymentStatus !== 'paid' && (
+              {selectedOrder.paymentStatus !== 'paid' && user?.role !== 'waiter' && (
                 <>
                   <button className="btn btn-success btn-sm" onClick={() => handlePayment(selectedOrder._id, 'cash')}><HiOutlineCash /> Cash</button>
                   <button className="btn btn-success btn-sm" onClick={() => handlePayment(selectedOrder._id, 'upi')}>📱 UPI</button>
@@ -374,7 +374,7 @@ export default function OrdersPage() {
                   className="btn btn-success btn-sm" 
                   style={{ width: '100%' }}
                   onClick={() => {
-                    let text = `*🧾 Bill from ${restaurant?.name || 'Restaurant'}*\n`;
+                    let text = `*🧾 Bill from ${activeBranch?.name || 'Restaurant'}*\n`;
                     text += `Order ID: #${selectedOrder.orderNumber}\n`;
                     text += `Type: ${selectedOrder.orderType.toUpperCase()}\n\n`;
                     text += `*Items:*\n`;
