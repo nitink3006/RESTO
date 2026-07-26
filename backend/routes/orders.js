@@ -1,19 +1,36 @@
 const express = require('express');
 const router = express.Router();
 const { createOrder, getOrders, updateOrderStatus, updateItemStatus, updatePayment, getOrder, addItemsToOrder, getAnalytics, getKitchenOrders, getKitchenBoard, reassignOrder, submitReview } = require('../controllers/orderController');
-const { protect, optionalProtect, authorize } = require('../middleware/auth');
+const { protect, optionalProtect, authorize, tenantCheck } = require('../middleware/auth');
+const validateRequest = require('../middleware/validateRequest');
+const { createOrderSchema, submitReviewSchema, addItemsToOrderSchema } = require('../validations/order.validation');
+const Order = require('../models/Order');
+const rateLimit = require('express-rate-limit');
 
-router.post('/', optionalProtect, createOrder);
-router.post('/:id/review', submitReview); // public/QR
-router.get('/:restaurantId/analytics', protect, authorize('owner', 'superadmin'), getAnalytics);
-router.get('/:restaurantId/kitchen/my', protect, authorize('kitchen'), getKitchenOrders);
-router.get('/:restaurantId/kitchen/board', protect, authorize('owner', 'superadmin'), getKitchenBoard);
-router.get('/:restaurantId', protect, authorize('owner', 'staff', 'waiter', 'kitchen', 'superadmin'), getOrders);
-router.get('/single/:id', getOrder);
-router.patch('/:id/status', protect, authorize('owner', 'staff', 'waiter', 'kitchen', 'superadmin'), updateOrderStatus);
-router.patch('/:orderId/items/:itemId/status', protect, authorize('owner', 'staff', 'kitchen', 'superadmin'), updateItemStatus);
-router.patch('/:id/payment', protect, authorize('owner', 'staff', 'superadmin'), updatePayment);
-router.patch('/:id/assign', protect, authorize('owner', 'superadmin'), reassignOrder);
-router.post('/:id/items', protect, authorize('owner', 'staff', 'waiter', 'superadmin'), addItemsToOrder);
+const publicOrderLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 5, // Strict limit for unauthenticated QR orders
+  skip: (req) => !!req.user,
+  message: { success: false, message: 'Too many requests from this IP. Please try again later.' }
+});
+
+router.post('/', optionalProtect, publicOrderLimiter, validateRequest(createOrderSchema), createOrder);
+router.post('/:id/review', optionalProtect, publicOrderLimiter, validateRequest(submitReviewSchema), submitReview);
+const analyticsLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 20, // limit each IP to 20 requests per windowMs
+  message: { success: false, message: 'Too many analytics requests, please try again later.' }
+});
+
+router.get('/:restaurantId/analytics', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(), analyticsLimiter, getAnalytics);
+router.get('/:restaurantId/kitchen/my', protect, authorize('kitchen'), tenantCheck(), getKitchenOrders);
+router.get('/:restaurantId/kitchen/board', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(), getKitchenBoard);
+router.get('/:restaurantId', protect, authorize('owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'), tenantCheck(), getOrders);
+router.get('/single/:id', optionalProtect, getOrder);
+router.patch('/:id/status', protect, authorize('owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'), tenantCheck(Order), updateOrderStatus);
+router.patch('/:orderId/items/:itemId/status', protect, authorize('owner', 'manager', 'staff', 'kitchen', 'superadmin'), tenantCheck(Order), updateItemStatus);
+router.patch('/:id/payment', protect, authorize('owner', 'manager', 'staff', 'superadmin'), tenantCheck(Order), updatePayment);
+router.patch('/:id/assign', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(Order), reassignOrder);
+router.post('/:id/items', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(Order), validateRequest(addItemsToOrderSchema), addItemsToOrder);
 
 module.exports = router;

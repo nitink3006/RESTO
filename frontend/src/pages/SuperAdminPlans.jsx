@@ -116,8 +116,8 @@ export default function SuperAdminPlans() {
 
       {isModalOpen && (
         <div className="modal-overlay">
-          <div className="modal-content glass-card" style={{ maxWidth: 500 }}>
-            <div className="flex-between" style={{ marginBottom: 20 }}>
+          <div className="modal" style={{ maxWidth: 500 }}>
+            <div className="modal-header">
               <h2 style={{ fontSize: '1.2rem', fontWeight: 700 }}>{editingPlan._id ? 'Edit Plan' : 'Create Plan'}</h2>
               <button className="btn btn-ghost" style={{ padding: 4 }} onClick={() => setIsModalOpen(false)}>×</button>
             </div>

@@ -29,7 +29,7 @@ export default function Dashboard() {
         socket.off('tableUpdate', handleUpdate);
       };
     }
-  }, [socket]);
+  }, [socket, activeBranch]);
 
   const loadStats = async () => {
     try {

@@ -36,7 +36,7 @@ export default function KitchenBoard() {
         socket.off('orderReassigned', handleUpdate);
       };
     }
-  }, [socket]);
+  }, [socket, activeBranch]);
 
   // Auto refresh every 30s
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -42,10 +43,29 @@ function RoleBasedRedirect({ user }) {
   return <Navigate to="/dashboard" />;
 }
 
+function RoleRoute({ children, allowedRoles, excludeRoles, requireRestaurant }) {
+  const { user, restaurant } = useAuth();
+  
+  if (requireRestaurant && !restaurant) return <Navigate to="/setup" />;
+  if (allowedRoles && !allowedRoles.includes(user?.role)) return <Navigate to="/" />;
+  if (excludeRoles && excludeRoles.includes(user?.role)) return <Navigate to="/" />;
+  
+  return children;
+}
+
 import { BranchProvider } from './context/BranchContext';
 
 function AppRoutes() {
-  const { user, restaurant } = useAuth();
+  const { user, restaurant, logout } = useAuth();
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      logout();
+    };
+    window.addEventListener('auth-expired', handleAuthExpired);
+    return () => window.removeEventListener('auth-expired', handleAuthExpired);
+  }, [logout]);
+
   return (
     <Routes>
       <Route path="/login" element={user ? <RoleBasedRedirect user={user} /> : <Login />} />
@@ -54,23 +74,23 @@ function AppRoutes() {
       <Route path="/setup" element={<ProtectedRoute><SetupRestaurant /></ProtectedRoute>} />
       <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
         <Route index element={<RoleBasedRedirect user={user} />} />
-        <Route path="admin" element={user?.role === 'superadmin' ? <SuperAdminDashboard /> : <Navigate to="/" />} />
-        <Route path="admin/plans" element={user?.role === 'superadmin' ? <SuperAdminPlans /> : <Navigate to="/" />} />
-        <Route path="dashboard" element={['owner', 'manager'].includes(user?.role) ? (restaurant ? <Dashboard /> : <Navigate to="/setup" />) : <Navigate to="/" />} />
+        <Route path="admin" element={<RoleRoute allowedRoles={['superadmin']}><SuperAdminDashboard /></RoleRoute>} />
+        <Route path="admin/plans" element={<RoleRoute allowedRoles={['superadmin']}><SuperAdminPlans /></RoleRoute>} />
+        <Route path="dashboard" element={<RoleRoute allowedRoles={['owner', 'manager']} requireRestaurant><Dashboard /></RoleRoute>} />
         <Route path="menu" element={<MenuManagement />} />
-        <Route path="tables" element={!['kitchen'].includes(user?.role) ? <TableManagement /> : <Navigate to="/" />} />
+        <Route path="tables" element={<RoleRoute excludeRoles={['kitchen']}><TableManagement /></RoleRoute>} />
         <Route path="orders" element={<OrdersPage />} />
-        <Route path="staff" element={['owner', 'manager'].includes(user?.role) ? <StaffManagement /> : <Navigate to="/" />} />
-        <Route path="kitchen" element={user?.role !== 'waiter' ? <KitchenDisplay /> : <Navigate to="/" />} />
-        <Route path="kitchen-board" element={['owner', 'manager'].includes(user?.role) ? <KitchenBoard /> : <Navigate to="/" />} />
-        <Route path="settings" element={user?.role === 'owner' ? <RestaurantSettings /> : <Navigate to="/" />} />
-        <Route path="history" element={['owner', 'manager'].includes(user?.role) ? <OrderHistory /> : <Navigate to="/" />} />
-        <Route path="analytics" element={['owner', 'manager'].includes(user?.role) ? <Analytics /> : <Navigate to="/" />} />
-        <Route path="invoices" element={['owner', 'manager'].includes(user?.role) ? <ManualInvoice /> : <Navigate to="/" />} />
-        <Route path="expenses" element={['owner', 'manager'].includes(user?.role) ? <Expenses /> : <Navigate to="/" />} />
-        <Route path="crm" element={['owner', 'manager'].includes(user?.role) ? <CRM /> : <Navigate to="/" />} />
-        <Route path="marketing" element={['owner', 'manager'].includes(user?.role) ? <Marketing /> : <Navigate to="/" />} />
-        <Route path="inventory" element={['owner', 'manager'].includes(user?.role) ? <Inventory /> : <Navigate to="/" />} />
+        <Route path="staff" element={<RoleRoute allowedRoles={['owner', 'manager']}><StaffManagement /></RoleRoute>} />
+        <Route path="kitchen" element={<RoleRoute excludeRoles={['waiter']}><KitchenDisplay /></RoleRoute>} />
+        <Route path="kitchen-board" element={<RoleRoute allowedRoles={['owner', 'manager']}><KitchenBoard /></RoleRoute>} />
+        <Route path="settings" element={<RoleRoute allowedRoles={['owner']}><RestaurantSettings /></RoleRoute>} />
+        <Route path="history" element={<RoleRoute allowedRoles={['owner', 'manager']}><OrderHistory /></RoleRoute>} />
+        <Route path="analytics" element={<RoleRoute allowedRoles={['owner', 'manager']}><Analytics /></RoleRoute>} />
+        <Route path="invoices" element={<RoleRoute allowedRoles={['owner', 'manager']}><ManualInvoice /></RoleRoute>} />
+        <Route path="expenses" element={<RoleRoute allowedRoles={['owner', 'manager']}><Expenses /></RoleRoute>} />
+        <Route path="crm" element={<RoleRoute allowedRoles={['owner', 'manager']}><CRM /></RoleRoute>} />
+        <Route path="marketing" element={<RoleRoute allowedRoles={['owner', 'manager']}><Marketing /></RoleRoute>} />
+        <Route path="inventory" element={<RoleRoute allowedRoles={['owner', 'manager']}><Inventory /></RoleRoute>} />
       </Route>
     </Routes>
   );

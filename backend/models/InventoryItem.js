@@ -12,5 +12,6 @@ const inventoryItemSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 inventoryItemSchema.index({ restaurantId: 1, name: 1 });
+inventoryItemSchema.index({ restaurantId: 1, category: 1 });
 
 module.exports = mongoose.model('InventoryItem', inventoryItemSchema);

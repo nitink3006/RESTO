@@ -1,72 +1,61 @@
 const Table = require('../models/Table');
 const User = require('../models/User');
+const { emitToRestaurant, emitToPublic } = require('../utils/socketHelper');
 
 // @desc    Create table
-exports.createTable = async (req, res) => {
+exports.createTable = async (req, res, next) => {
   try {
-    const table = await Table.create({ ...req.body, restaurantId: req.params.restaurantId });
+    const { tableNumber, capacity, floor, section, assignedWaiter, status } = req.body;
+    const tableData = { tableNumber, capacity, floor, section, assignedWaiter, status, restaurantId: req.params.restaurantId };
+    
+    // Remove undefined values
+    Object.keys(tableData).forEach(key => tableData[key] === undefined && delete tableData[key]);
+
+    const table = await Table.create(tableData);
     res.status(201).json({ success: true, data: table });
   } catch (error) {
-    if (error.code === 11000) {
-      return res.status(400).json({ success: false, message: 'Table number already exists' });
-    }
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all tables
-exports.getTables = async (req, res) => {
+exports.getTables = async (req, res, next) => {
   try {
     let tables = await Table.find({ restaurantId: req.params.restaurantId, isActive: true })
       .populate('currentOrderId')
       .populate('assignedWaiter', 'name email role')
-      .sort('tableNumber');
+      .sort('tableNumber').lean();
     
-    // Sync logic: Ensure tables with active orders and customer data are marked occupied
-    const Order = require('../models/Order');
-    const updatedTables = await Promise.all(tables.map(async (table) => {
-      const activeOrder = await Order.findOne({ 
-        tableId: table._id, 
-        status: { $nin: ['completed', 'cancelled'] } 
-      });
-
-      if (activeOrder) {
-        const hasCustomer = activeOrder.customerId || (activeOrder.customerInfo && activeOrder.customerInfo.name);
-        const expectedStatus = hasCustomer ? 'occupied' : 'available';
-        
-        if (table.status !== expectedStatus && table.status !== 'maintenance') {
-          table.status = expectedStatus;
-          table.currentOrderId = activeOrder._id;
-          await table.save();
-        }
-      } else if (table.status === 'occupied' && table.currentOrderId) {
-        // Only clear the order if it was occupied and had an order, but don't reset to available
-        // because the customer might just be browsing the menu.
-        table.currentOrderId = null;
-        await table.save();
-      }
-      return table;
-    }));
-
-    res.json({ success: true, data: updatedTables });
+    // Removed O(N) synchronous database writes. 
+    // Table statuses are updated in the OrderController during order creation/completion.
+    res.json({ success: true, data: tables });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update table
-exports.updateTable = async (req, res) => {
+exports.updateTable = async (req, res, next) => {
   try {
-    const table = await Table.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const { tableNumber, capacity, floor, section, assignedWaiter, status } = req.body;
+    const updateData = {};
+    if (tableNumber !== undefined) updateData.tableNumber = tableNumber;
+    if (capacity !== undefined) updateData.capacity = capacity;
+    if (floor !== undefined) updateData.floor = floor;
+    if (section !== undefined) updateData.section = section;
+    if (assignedWaiter !== undefined) updateData.assignedWaiter = assignedWaiter;
+    if (status !== undefined) updateData.status = status;
+
+    const table = await Table.findByIdAndUpdate(req.params.id, updateData, { new: true });
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update table status
-exports.updateTableStatus = async (req, res) => {
+exports.updateTableStatus = async (req, res, next) => {
   try {
     const updateData = { status: req.body.status };
     if (req.body.orderId !== undefined) updateData.currentOrderId = req.body.orderId;
@@ -87,50 +76,54 @@ exports.updateTableStatus = async (req, res) => {
 
     // Emit socket event
     if (req.io) {
-      req.io.to(`restaurant_${table.restaurantId}`).emit('tableUpdate', table);
+      emitToRestaurant(req.io, table.restaurantId, 'tableUpdate', table);
+      emitToPublic(req.io, table.restaurantId, 'tableUpdate', { _id: table._id, status: table.status, tableNumber: table.tableNumber });
     }
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Delete table
-exports.deleteTable = async (req, res) => {
+exports.deleteTable = async (req, res, next) => {
   try {
     await Table.findByIdAndUpdate(req.params.id, { isActive: false });
     res.json({ success: true, message: 'Table removed' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Occupy table (public)
-exports.occupyTable = async (req, res) => {
+exports.occupyTable = async (req, res, next) => {
   try {
-    const table = await Table.findByIdAndUpdate(
-      req.params.id,
-      { 
-        status: 'occupied',
-        customerName: req.body.name || null,
-        customerPhone: req.body.phone || null
-      },
-      { new: true }
-    );
+    let table = await Table.findById(req.params.id);
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
+    if (table.status === 'occupied') {
+      return res.status(400).json({ success: false, message: 'Table is already occupied' });
+    }
+
+    table.status = 'occupied';
+    
+    const sanitizeStr = (str) => str ? String(str).substring(0, 100).replace(/[<>]/g, '') : null;
+    table.customerName = sanitizeStr(req.body.name);
+    table.customerPhone = sanitizeStr(req.body.phone);
+    await table.save();
     
     // Emit socket event to notify owner/staff/waiter
     if (req.io) {
-      req.io.to(`restaurant_${table.restaurantId}`).emit('tableUpdate', table);
+      emitToRestaurant(req.io, table.restaurantId, 'tableUpdate', table);
+      emitToPublic(req.io, table.restaurantId, 'tableUpdate', { _id: table._id, status: table.status, tableNumber: table.tableNumber });
     }
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get available tables (public)
-exports.getAvailableTables = async (req, res) => {
+exports.getAvailableTables = async (req, res, next) => {
   try {
     const Order = require('../models/Order');
     // Find all active orders for this restaurant
@@ -150,12 +143,12 @@ exports.getAvailableTables = async (req, res) => {
       
     res.json({ success: true, data: tables });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get public table details
-exports.getPublicTable = async (req, res) => {
+exports.getPublicTable = async (req, res, next) => {
   try {
     const table = await Table.findById(req.params.id)
       .select('tableNumber capacity status assignedWaiter')
@@ -163,6 +156,6 @@ exports.getPublicTable = async (req, res) => {
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
     res.json({ success: true, data: table });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };

@@ -6,13 +6,17 @@ const fs = require('fs');
 
 // @desc    Create restaurant
 // @route   POST /api/restaurants
-exports.createRestaurant = async (req, res) => {
+exports.createRestaurant = async (req, res, next) => {
   try {
     const existing = await Restaurant.findOne({ ownerId: req.user._id });
     if (existing && req.user.role !== 'superadmin') {
       return res.status(400).json({ success: false, message: 'You already have a restaurant. Upgrade to Enterprise for multi-outlet.' });
     }
-    const restaurant = await Restaurant.create({ ...req.body, ownerId: req.user._id });
+    const { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings } = req.body;
+    const restaurantData = { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings, ownerId: req.user._id };
+    Object.keys(restaurantData).forEach(key => restaurantData[key] === undefined && delete restaurantData[key]);
+    
+    const restaurant = await Restaurant.create(restaurantData);
 
     // Generate QR Code
     const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
@@ -26,25 +30,25 @@ exports.createRestaurant = async (req, res) => {
 
     res.status(201).json({ success: true, data: restaurant });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get restaurant by ID
 // @route   GET /api/restaurants/:id
-exports.getRestaurant = async (req, res) => {
+exports.getRestaurant = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id).populate('ownerId', 'name email');
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
     res.json({ success: true, data: restaurant });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get restaurant by slug (public menu)
 // @route   GET /api/restaurants/slug/:slug
-exports.getRestaurantBySlug = async (req, res) => {
+exports.getRestaurantBySlug = async (req, res, next) => {
   try {
     const { slug } = req.params;
     const restaurant = await Restaurant.findOne({ slug: slug, isActive: true });
@@ -54,26 +58,48 @@ exports.getRestaurantBySlug = async (req, res) => {
     }
     res.json({ success: true, data: restaurant });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Update restaurant
 // @route   PUT /api/restaurants/:id
-exports.updateRestaurant = async (req, res) => {
+exports.updateRestaurant = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
-    if (
-      restaurant.ownerId.toString() !== req.user._id.toString() && 
-      req.user.role !== 'superadmin' &&
-      !(req.user.role === 'manager' && req.user.restaurantId.toString() === restaurant._id.toString())
-    ) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const isSuperAdmin = req.user.role === 'superadmin';
+    const isOwner = restaurant.ownerId.toString() === req.user._id.toString();
+    const isBranchManager = req.user.restaurantId?.toString() === restaurant._id.toString();
+    
+    if (!isSuperAdmin && !isOwner && !isBranchManager) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this restaurant' });
     }
     const isSlugModified = req.body.slug && req.body.slug !== restaurant.slug;
     
-    Object.assign(restaurant, req.body);
+    if (isSlugModified) {
+      const existing = await Restaurant.findOne({ slug: req.body.slug });
+      if (existing && existing._id.toString() !== restaurant._id.toString()) {
+        return res.status(400).json({ success: false, message: 'This slug is already taken by another restaurant.' });
+      }
+    }
+    
+    const { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings, mealOfDay, isActive } = req.body;
+    
+    if (name !== undefined) restaurant.name = name;
+    if (slug !== undefined) restaurant.slug = slug;
+    if (description !== undefined) restaurant.description = description;
+    if (logo !== undefined) restaurant.logo = logo;
+    if (coverImage !== undefined) restaurant.coverImage = coverImage;
+    if (cuisine !== undefined) restaurant.cuisine = cuisine;
+    if (address !== undefined) restaurant.address = address;
+    if (contact !== undefined) restaurant.contact = contact;
+    if (gstNumber !== undefined) restaurant.gstNumber = gstNumber;
+    if (fssaiNumber !== undefined) restaurant.fssaiNumber = fssaiNumber;
+    if (operatingHours !== undefined) restaurant.operatingHours = operatingHours;
+    if (settings !== undefined) restaurant.settings = settings;
+    if (mealOfDay !== undefined) restaurant.mealOfDay = mealOfDay;
+    if (isActive !== undefined) restaurant.isActive = isActive;
     
     if (isSlugModified) {
       const QRCode = require('qrcode');
@@ -84,16 +110,19 @@ exports.updateRestaurant = async (req, res) => {
     }
 
     await restaurant.save();
-    if (req.io) req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
+    if (req.io) {
+      req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
+      req.io.to(`restaurant_${restaurant._id}_public`).emit('restaurantUpdate');
+    }
     res.json({ success: true, data: restaurant });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get my restaurant
 // @route   GET /api/restaurants/my/restaurant
-exports.getMyRestaurant = async (req, res) => {
+exports.getMyRestaurant = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findOne({ ownerId: req.user._id });
     if (!restaurant) {
@@ -106,23 +135,23 @@ exports.getMyRestaurant = async (req, res) => {
     }
     res.json({ success: true, data: restaurant });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Regenerate QR code
 // @route   POST /api/restaurants/:id/qr
-exports.regenerateQR = async (req, res) => {
+exports.regenerateQR = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
     
-    if (
-      restaurant.ownerId.toString() !== req.user._id.toString() && 
-      req.user.role !== 'superadmin' &&
-      !(req.user.role === 'manager' && req.user.restaurantId.toString() === restaurant._id.toString())
-    ) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const isSuperAdmin = req.user.role === 'superadmin';
+    const isOwner = restaurant.ownerId.toString() === req.user._id.toString();
+    const isBranchManager = req.user.restaurantId?.toString() === restaurant._id.toString();
+    
+    if (!isSuperAdmin && !isOwner && !isBranchManager) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this restaurant' });
     }
 
     const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
@@ -131,30 +160,48 @@ exports.regenerateQR = async (req, res) => {
     restaurant.qrCodeUrl = qrDataUrl;
     await restaurant.save();
 
-    if (req.io) req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
+    if (req.io) {
+      req.io.to(`restaurant_${restaurant._id}`).emit('restaurantUpdate');
+      req.io.to(`restaurant_${restaurant._id}_public`).emit('restaurantUpdate');
+    }
 
     res.json({ success: true, data: { qrCodeUrl: restaurant.qrCodeUrl, menuUrl } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all restaurants (Super Admin only)
 // @route   GET /api/restaurants/all
-exports.getAllRestaurants = async (req, res) => {
+exports.getAllRestaurants = async (req, res, next) => {
   try {
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 50;
+    const startIndex = (page - 1) * limit;
+
+    const total = await Restaurant.countDocuments();
     const restaurants = await Restaurant.find()
+      .skip(startIndex)
+      .limit(limit)
       .populate('ownerId', 'name email phone')
       .sort('-createdAt');
-    res.json({ success: true, data: restaurants });
+
+    const pagination = {
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit)
+    };
+
+    res.json({ success: true, data: restaurants, pagination });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Create a branch
 // @route   POST /api/restaurants/:id/branches
-exports.createBranch = async (req, res) => {
+exports.createBranch = async (req, res, next) => {
   try {
     const hq = await Restaurant.findById(req.params.id);
     if (!hq) return res.status(404).json({ success: false, message: 'HQ Restaurant not found' });
@@ -177,13 +224,17 @@ exports.createBranch = async (req, res) => {
       }
     }
 
-    const branch = await Restaurant.create({ 
-      ...req.body, 
+    const { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings: bodySettings } = req.body;
+    const branchData = { 
+      name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours,
       ownerId: hq.ownerId,
       hqId: hq._id,
-      settings: hq.settings, // copy settings
+      settings: bodySettings || hq.settings, // copy settings or use provided
       subscription: hq.subscription // inherit subscription
-    });
+    };
+    Object.keys(branchData).forEach(key => branchData[key] === undefined && delete branchData[key]);
+
+    const branch = await Restaurant.create(branchData);
 
     // Generate QR Code for branch
     const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
@@ -203,24 +254,24 @@ exports.createBranch = async (req, res) => {
 
     res.status(201).json({ success: true, data: branch });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get branches for a restaurant HQ
 // @route   GET /api/restaurants/:id/branches
-exports.getBranches = async (req, res) => {
+exports.getBranches = async (req, res, next) => {
   try {
     const branches = await Restaurant.find({ hqId: req.params.id }).sort('-createdAt');
     res.json({ success: true, data: branches });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get public branches for customer menu
 // @route   GET /api/restaurants/:id/public-branches
-exports.getPublicBranches = async (req, res) => {
+exports.getPublicBranches = async (req, res, next) => {
   try {
     const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
@@ -234,11 +285,11 @@ exports.getPublicBranches = async (req, res) => {
     
     res.json({ success: true, data: branches });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.seedDemo = async (req, res) => {
+exports.seedDemo = async (req, res, next) => {
   try {
     const MenuCategory = require('../models/MenuCategory');
     const MenuItem = require('../models/MenuItem');
@@ -360,6 +411,6 @@ exports.seedDemo = async (req, res) => {
 
     res.json({ success: true, message: 'Demo branch seeded' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };

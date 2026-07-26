@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../services/api';
 import toast, { Toaster } from 'react-hot-toast';
@@ -6,6 +6,12 @@ import { useSocket } from '../context/SocketContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Leaf, Flame, Star, Utensils, X, Check, User, Info, ArrowLeft, ArrowRight, Search, Plus, Minus, Heart, CircleDot, ChevronDown, Download } from 'lucide-react';
 import { generateBillHTML } from '../utils/printUtils';
+import MenuSearch from '../components/CustomerMenu/MenuSearch';
+import MenuCategorySidebar from '../components/CustomerMenu/MenuCategorySidebar';
+import FloatingCart from '../components/CustomerMenu/FloatingCart';
+import CheckoutModal from '../components/CustomerMenu/CheckoutModal';
+
+
 
 export default function CustomerMenu() {
   const { slug } = useParams();
@@ -65,27 +71,15 @@ export default function CustomerMenu() {
       }
     };
     
-    const handleMenuUpdate = () => {
-      api.getFullMenu(restaurant._id).then(res => { if (res.success) setMenu(res.data); });
-    };
-
-    const handleRestaurantUpdate = () => {
-      api.getRestaurantBySlug(slug).then(res => { if (res.success) setRestaurant(res.data); });
-    };
-
     const handleOrderUpdate = (data) => {
       if (placedOrder && data?.orderId === placedOrder._id) refreshOrder(placedOrder._id);
     };
     
     socket.on('tableUpdate', handleTableUpdate);
-    socket.on('menuUpdate', handleMenuUpdate);
-    socket.on('restaurantUpdate', handleRestaurantUpdate);
     socket.on('orderUpdate', handleOrderUpdate);
     
     return () => {
       socket.off('tableUpdate', handleTableUpdate);
-      socket.off('menuUpdate', handleMenuUpdate);
-      socket.off('restaurantUpdate', handleRestaurantUpdate);
       socket.off('orderUpdate', handleOrderUpdate);
     };
   }, [restaurant, placedOrder, socket]);
@@ -355,7 +349,7 @@ export default function CustomerMenu() {
     const tbl = tables.find(t => String(t.tableNumber) === String(customer.tableNumber));
     const occupyId = tbl?._id || tableIdFromQR;
     if (occupyId) {
-      await api.occupyTable(occupyId, { name: customer.name, phone: customer.phone });
+      await api.occupyTablePublic(occupyId, { name: customer.name, phone: customer.phone });
     }
     
     setView('menu');
@@ -874,37 +868,7 @@ export default function CustomerMenu() {
         </div>
       </div>
 
-      {/* Categories (Sticky) */}
-      <div style={{ position: 'sticky', top: 58, zIndex: 40, background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(0,0,0,0.05)', padding: '12px 16px', overflowX: 'auto', display: 'flex', gap: 10, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}>
-        {filtered.map(category => (
-          <button 
-            key={category._id} 
-            onClick={() => {
-              setActiveCategory(category._id);
-              const el = document.getElementById(`cat_${category._id}`);
-              if (el) {
-                const y = el.getBoundingClientRect().top + window.scrollY - 120;
-                window.scrollTo({ top: y, behavior: 'smooth' });
-              }
-            }}
-            style={{
-              padding: '6px 16px',
-              borderRadius: '20px',
-              border: 'none',
-              background: activeCategory === category._id ? 'var(--accent)' : 'var(--bg-secondary)',
-              color: activeCategory === category._id ? '#fff' : 'var(--text-secondary)',
-              fontWeight: activeCategory === category._id ? 700 : 600,
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              boxShadow: activeCategory === category._id ? '0 4px 10px rgba(255,107,53,0.3)' : 'none',
-              transition: 'all 0.2s'
-            }}
-          >
-            {category.name}
-          </button>
-        ))}
-      </div>
+      <MenuCategorySidebar filtered={filtered} activeCategory={activeCategory} setActiveCategory={setActiveCategory} />
 
       {/* Promo Sections (Highlights) */}
       {(!searchQuery && (mealOfDay.length > 0 || combos.length > 0 || coupons.length > 0)) && (
@@ -1076,13 +1040,7 @@ export default function CustomerMenu() {
         ))}
       </div>
 
-      {/* Cart bar */}
-      {cartCount > 0 && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '14px 20px', background: 'linear-gradient(135deg,#1a1a2e,#2d2d44)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', zIndex: 100, borderRadius: '18px 18px 0 0', boxShadow: '0 -4px 20px rgba(0,0,0,0.15)' }} onClick={() => setShowCart(true)}>
-          <span style={{ fontWeight: 700 }}>{cartCount} item{cartCount > 1 ? 's' : ''} <span style={{ opacity: 0.7, marginLeft: 6 }}>₹{cartTotal.toFixed(0)}</span></span>
-          <span style={{ fontWeight: 700 }}>View Cart →</span>
-        </div>
-      )}
+      <FloatingCart cartCount={cartCount} cartTotal={cartTotal} setShowCart={setShowCart} />
 
       {/* Cart drawer */}
       <AnimatePresence>

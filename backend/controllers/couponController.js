@@ -1,6 +1,6 @@
 const Coupon = require('../models/Coupon');
 
-exports.createCoupon = async (req, res) => {
+exports.createCoupon = async (req, res, next) => {
   try {
     const coupon = await Coupon.create({
       ...req.body,
@@ -9,41 +9,40 @@ exports.createCoupon = async (req, res) => {
     });
     res.status(201).json({ success: true, data: coupon });
   } catch (error) {
-    if (error.code === 11000) return res.status(400).json({ success: false, message: 'Coupon code already exists' });
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.getCoupons = async (req, res) => {
+exports.getCoupons = async (req, res, next) => {
   try {
     const coupons = await Coupon.find({ restaurantId: req.params.restaurantId }).sort('-createdAt');
     res.json({ success: true, data: coupons });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.updateCoupon = async (req, res) => {
+exports.updateCoupon = async (req, res, next) => {
   try {
     if (req.body.code) req.body.code = req.body.code.toUpperCase();
     const coupon = await Coupon.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!coupon) return res.status(404).json({ success: false, message: 'Coupon not found' });
     res.json({ success: true, data: coupon });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.deleteCoupon = async (req, res) => {
+exports.deleteCoupon = async (req, res, next) => {
   try {
     await Coupon.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Coupon removed' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
-exports.validateCoupon = async (req, res) => {
+exports.validateCoupon = async (req, res, next) => {
   try {
     const { code, orderTotal } = req.body;
     if (!code) return res.status(400).json({ success: false, message: 'Code required' });
@@ -80,6 +79,6 @@ exports.validateCoupon = async (req, res) => {
 
     res.json({ success: true, data: { discount: Math.round(discount), code: coupon.code, type: coupon.discountType } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 };
