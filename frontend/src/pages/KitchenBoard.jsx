@@ -8,7 +8,7 @@ import { HiOutlineRefresh, HiOutlineSwitchHorizontal, HiOutlineX, HiOutlineClock
 
 export default function KitchenBoard() {
   const { user } = useAuth();
-  const { activeBranch: restaurant } = useBranch();
+  const { activeBranch } = useBranch();
   const [board, setBoard] = useState([]);
   const [totalActive, setTotalActive] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -18,11 +18,11 @@ export default function KitchenBoard() {
   const { socket } = useSocket();
 
   useEffect(() => {
-    if (restaurant?._id) {
+    if (activeBranch?._id) {
       loadBoard();
       loadKitchenStaff();
     }
-  }, [restaurant]);
+  }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
@@ -40,12 +40,13 @@ export default function KitchenBoard() {
 
   // Auto refresh every 30s
   useEffect(() => {
-    const interval = setInterval(() => { if (restaurant?._id) loadBoard(); }, 30000);
+    const interval = setInterval(() => { if (activeBranch?._id) loadBoard(); }, 30000);
     return () => clearInterval(interval);
-  }, [restaurant]);
+  }, [activeBranch]);
 
   const loadBoard = async () => {
-    const res = await api.getKitchenBoard(restaurant._id);
+    if (!activeBranch?._id) return;
+    const res = await api.getKitchenBoard(activeBranch._id);
     if (res.success) {
       setBoard(res.data.board);
       setTotalActive(res.data.totalActive);
@@ -54,7 +55,8 @@ export default function KitchenBoard() {
   };
 
   const loadKitchenStaff = async () => {
-    const res = await api.getKitchenStaff(restaurant._id);
+    if (!activeBranch?._id) return;
+    const res = await api.getKitchenStaff(activeBranch._id);
     if (res.success) setKitchenStaff(res.data);
   };
 

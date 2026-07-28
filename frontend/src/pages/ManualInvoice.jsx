@@ -1,3 +1,4 @@
+import React, { useState, useEffect } from 'react';
 import { useAuth, BACKEND_URL } from '../context/AuthContext';
 import { generateBillHTML } from '../utils/printUtils';
 import { api } from '../services/api';
