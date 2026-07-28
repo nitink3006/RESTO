@@ -87,8 +87,10 @@ const fetchWithAuth = async (url, options = {}) => {
     }
 
     if (response.status === 401) {
-      toast.error('Session expired. Please log in again.');
-      window.dispatchEvent(new Event('auth-expired'));
+      if (!url.includes('/auth/me')) {
+        toast.error('Session expired. Please log in again.');
+        window.dispatchEvent(new Event('auth-expired'));
+      }
     } else if (response.status === 403 && !window.location.pathname.includes('/menu')) {
       toast.error('Not Authorized: You do not have permission to perform this action.');
     }

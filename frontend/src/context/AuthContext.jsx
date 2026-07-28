@@ -51,7 +51,20 @@ export function AuthProvider({ children }) {
     initApp();
   }, []);
 
-  const fetchUser = async () => {
+  const fetchUser = async (force = false) => {
+    const isPublicRoute = typeof window !== 'undefined' && (
+      window.location.pathname === '/login' || 
+      window.location.pathname === '/register' ||
+      window.location.pathname.startsWith('/menu/')
+    );
+
+    if (isPublicRoute && !force) {
+      setUser(null);
+      setRestaurant(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       const data = await api.getMe();
       if (data && data.success) {
@@ -74,7 +87,7 @@ export function AuthProvider({ children }) {
       const data = await api.login({ email, password });
       if (data && data.success) {
         setUser(data.data.user);
-        await fetchUser();
+        await fetchUser(true);
         return { success: true };
       }
       return { success: false, message: data?.message || 'Login failed' };
