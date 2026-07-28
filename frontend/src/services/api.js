@@ -10,15 +10,23 @@ const getHeaders = () => {
 };
 
 const refreshCsrfToken = async () => {
-  try {
-    const res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
-    const data = await res.json();
-    if (data && data.csrfToken) {
-      window.csrfToken = data.csrfToken;
-      return data.csrfToken;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.csrfToken) {
+          window.csrfToken = data.csrfToken;
+          return data.csrfToken;
+        }
+      }
+    } catch (e) {
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 2000));
+      } else {
+        console.error("Failed to fetch CSRF token", e);
+      }
     }
-  } catch (e) {
-    console.error("Failed to fetch CSRF token", e);
   }
   return null;
 };

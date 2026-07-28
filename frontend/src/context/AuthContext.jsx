@@ -5,8 +5,9 @@ const AuthContext = createContext(null);
 
 const getBackendUrl = () => {
   let rawBackendUrl = import.meta.env.VITE_BACKEND_URL;
-  if (!rawBackendUrl) {
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (!rawBackendUrl || (!isLocal && (rawBackendUrl.includes('localhost') || rawBackendUrl.includes('127.0.0.1')))) {
     rawBackendUrl = isLocal ? 'http://localhost:5000' : 'https://resto-5y08.onrender.com';
   }
   rawBackendUrl = rawBackendUrl.trim().replace(/\/$/, '');
@@ -28,12 +29,15 @@ export function AuthProvider({ children }) {
     const initApp = async () => {
       try {
         let res;
-        try {
-          res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
-        } catch (e) {
-          // Retry once after 2s for backend cold-starts (e.g. Render spin-up)
-          await new Promise(r => setTimeout(r, 2000));
-          res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+            if (res && res.ok) break;
+          } catch (e) {
+            if (attempt === 0) {
+              await new Promise(r => setTimeout(r, 2000));
+            }
+          }
         }
         if (res && res.ok) {
           const data = await res.json();
