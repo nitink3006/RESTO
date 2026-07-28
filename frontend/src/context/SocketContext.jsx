@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { useAuth } from './AuthContext';
+import { useAuth, BACKEND_URL } from './AuthContext';
 
 const SocketContext = createContext(null);
 
@@ -10,9 +10,9 @@ export function SocketProvider({ children }) {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Only connect if there's a VITE_BACKEND_URL (we don't strictly require a user/restaurant to connect,
+    // Only connect if there's a BACKEND_URL (we don't strictly require a user/restaurant to connect,
     // e.g., CustomerMenu connects without auth, but we join rooms based on what we have).
-    const newSocket = io(import.meta.env.VITE_BACKEND_URL, {
+    const newSocket = io(BACKEND_URL, {
       withCredentials: true
     });
     setSocket(newSocket);

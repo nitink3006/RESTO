@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, BACKEND_URL } from '../context/AuthContext';
 import { generateBillHTML } from '../utils/printUtils';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
@@ -220,7 +219,7 @@ export default function ManualInvoice() {
                 <div key={item._id} className="glass-card menu-item-card" onClick={() => addItem(item)}
                   style={{ overflow: 'hidden', border: '1px solid var(--glass-border)', cursor: 'pointer', borderRadius: 10 }}>
                   <div style={{ height: 85, position: 'relative' }}>
-                    <img src={item.image ? (item.image.startsWith('http') ? item.image : `${import.meta.env.VITE_BACKEND_URL}${item.image}`) : 'https://placehold.co/400x300?text=Food'} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={item.image ? (item.image.startsWith('http') ? item.image : `${BACKEND_URL}${item.image}`) : 'https://placehold.co/400x300?text=Food'} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     <div style={{ position: 'absolute', top: 4, right: 4 }}><div className={`veg-indicator ${item.isVeg ? 'veg' : 'nonveg'}`} style={{ background: '#fff', padding: 1, borderRadius: 3, width: 10, height: 10 }} /></div>
                   </div>
                   <div style={{ padding: '8px 10px' }}>

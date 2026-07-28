@@ -1,5 +1,4 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, BACKEND_URL } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
 import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus, HiOutlineSpeakerphone } from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
@@ -69,7 +68,7 @@ export default function DashboardLayout() {
           link.rel = 'icon';
           document.head.appendChild(link);
         }
-        link.href = activeBranch.logo.startsWith('http') ? activeBranch.logo : `${import.meta.env.VITE_BACKEND_URL}${activeBranch.logo}`;
+        link.href = activeBranch.logo.startsWith('http') ? activeBranch.logo : `${BACKEND_URL}${activeBranch.logo}`;
       }
     }
   }, [activeBranch]);
@@ -225,7 +224,7 @@ export default function DashboardLayout() {
         <div className="sidebar-header">
           {activeBranch?.logo || restaurant?.logo ? (
             <img 
-              src={(activeBranch?.logo || restaurant?.logo).startsWith('http') ? (activeBranch?.logo || restaurant?.logo) : `${import.meta.env.VITE_BACKEND_URL}${activeBranch?.logo || restaurant?.logo}`} 
+              src={(activeBranch?.logo || restaurant?.logo).startsWith('http') ? (activeBranch?.logo || restaurant?.logo) : `${BACKEND_URL}${activeBranch?.logo || restaurant?.logo}`} 
               alt="Logo" 
               className="sidebar-logo-img" 
               style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2 }} 

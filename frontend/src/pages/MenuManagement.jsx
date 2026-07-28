@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, BACKEND_URL } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
@@ -207,7 +206,7 @@ export default function MenuManagement() {
                       <div style={{ width: '100%', height: 160, overflow: 'hidden', background: 'var(--bg-tertiary)', position: 'relative', flexShrink: 0 }}>
                         <img
                           src={item.image
-                            ? (item.image.startsWith('http') ? item.image : `${import.meta.env.VITE_BACKEND_URL}${item.image}`)
+                            ? (item.image.startsWith('http') ? item.image : `${BACKEND_URL}${item.image}`)
                             : (item.isVeg
                                 ? 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80'
                                 : 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80')}
@@ -629,7 +628,7 @@ function ItemModal({ data, categories, allItems, onSave, onClose }) {
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
             <div style={{ width: 100, height: 100, background: 'var(--bg-tertiary)', borderRadius: '12px', border: '1px dashed var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
               {form.image ? (
-                <img src={form.image.startsWith('http') ? form.image : `${import.meta.env.VITE_BACKEND_URL}${form.image}`} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={form.image.startsWith('http') ? form.image : `${BACKEND_URL}${form.image}`} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No Image</span>
               )}

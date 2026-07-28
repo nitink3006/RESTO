@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../services/api';
+import { BACKEND_URL } from '../context/AuthContext';
 import toast, { Toaster } from 'react-hot-toast';
 import { useSocket } from '../context/SocketContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -176,7 +177,7 @@ export default function CustomerMenu() {
           link.rel = 'icon';
           document.head.appendChild(link);
         }
-        link.href = res.data.logo.startsWith('http') ? res.data.logo : `${import.meta.env.VITE_BACKEND_URL}${res.data.logo}`;
+        link.href = res.data.logo.startsWith('http') ? res.data.logo : `${BACKEND_URL}${res.data.logo}`;
       }
     } catch (e) { toast.error('Restaurant not found'); }
     setLoading(false);
@@ -676,7 +677,7 @@ export default function CustomerMenu() {
     <div style={S.page}><Toaster />
       <div style={{ ...S.card, textAlign: 'center' }}>
         {restaurant.logo ? (
-          <img src={restaurant.logo.startsWith('http') ? restaurant.logo : `${import.meta.env.VITE_BACKEND_URL}${restaurant.logo}`} alt="Logo" style={{ width: 80, height: 80, borderRadius: 16, objectFit: 'contain', background: '#fff', padding: 4, margin: '0 auto 16px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
+          <img src={restaurant.logo.startsWith('http') ? restaurant.logo : `${BACKEND_URL}${restaurant.logo}`} alt="Logo" style={{ width: 80, height: 80, borderRadius: 16, objectFit: 'contain', background: '#fff', padding: 4, margin: '0 auto 16px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
         ) : (
           <div style={{ width: 64, height: 64, borderRadius: 16, background: 'var(--accent-gradient, linear-gradient(135deg, #ff6b35, #ff8c5a))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.8rem', fontWeight: 800, color: '#fff', margin: '0 auto 16px' }}>{restaurant.name?.charAt(0)}</div>
         )}

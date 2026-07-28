@@ -35,16 +35,18 @@ const isOriginAllowed = (origin) => {
   const cleanOrigin = origin.replace(/\/$/, '');
   if (allowedOrigins.includes(cleanOrigin)) return true;
 
-  const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    try {
-      const hostname = new URL(origin).hostname;
-      if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.vercel.app')) {
-        return true;
-      }
-    } catch (e) {
-      // invalid URL string
+  try {
+    const hostname = new URL(origin).hostname;
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.endsWith('.vercel.app') ||
+      hostname.endsWith('.onrender.com')
+    ) {
+      return true;
     }
+  } catch (e) {
+    // invalid URL string
   }
   return false;
 };
@@ -90,6 +92,7 @@ connectDB().then(async () => {
 
 // Middleware
 app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
@@ -118,9 +121,12 @@ const csrfProtection = (req, res, next) => {
   })(req, res, next);
 };
 
-app.get('/api/csrf-token', csrfProtection, (req, res) => {
+const handleCsrfToken = (req, res) => {
   res.json({ csrfToken: req.csrfToken() });
-});
+};
+
+app.get('/api/csrf-token', csrfProtection, handleCsrfToken);
+app.get('/csrf-token', csrfProtection, handleCsrfToken);
 
 app.use('/api', csrfProtection);
 

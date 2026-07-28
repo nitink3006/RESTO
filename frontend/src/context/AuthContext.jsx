@@ -1,8 +1,12 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../services/api';
 
-const AuthContext = createContext(null);
-export const API = `${import.meta.env.VITE_BACKEND_URL}/api`;
+const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000').trim().replace(/\/$/, '');
+export const BACKEND_URL = rawBackendUrl.endsWith('/api')
+  ? rawBackendUrl.replace(/\/api$/, '')
+  : rawBackendUrl;
+
+export const API = `${BACKEND_URL}/api`;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);

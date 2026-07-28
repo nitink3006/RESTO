@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, BACKEND_URL } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
@@ -186,7 +185,7 @@ export default function RestaurantSettings() {
                     <label>Restaurant Logo (Displayed in QR Code center, Sidebar, and Tabs)</label>
                     <div style={{ display: 'flex', gap: 16, alignItems: 'center', background: 'var(--bg-tertiary)', padding: 16, borderRadius: 12 }}>
                       {form.logo ? (
-                        <img src={form.logo.startsWith('http') ? form.logo : `${import.meta.env.VITE_BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--glass-border)' }} />
+                        <img src={form.logo.startsWith('http') ? form.logo : `${BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--glass-border)' }} />
                       ) : (
                         <div style={{ width: 60, height: 60, borderRadius: 8, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px dashed var(--text-muted)' }}>
                           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No Logo</span>
@@ -275,7 +274,7 @@ export default function RestaurantSettings() {
                   includeMargin={true}
                   imageSettings={{
                     src: activeBranch?.logo 
-                      ? (activeBranch.logo.startsWith('http') ? activeBranch.logo : `${import.meta.env.VITE_BACKEND_URL}${activeBranch.logo}`)
+                      ? (activeBranch.logo.startsWith('http') ? activeBranch.logo : `${BACKEND_URL}${activeBranch.logo}`)
                       : "https://cdn-icons-png.flaticon.com/512/1046/1046784.png",
                     height: 50,
                     width: 50,
