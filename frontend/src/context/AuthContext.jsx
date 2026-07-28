@@ -3,11 +3,15 @@ import { api } from '../services/api';
 
 const AuthContext = createContext(null);
 
-const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000').trim().replace(/\/$/, '');
-export const BACKEND_URL = rawBackendUrl.endsWith('/api')
-  ? rawBackendUrl.replace(/\/api$/, '')
-  : rawBackendUrl;
+const getBackendUrl = () => {
+  let rawBackendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000').trim().replace(/\/$/, '');
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && rawBackendUrl.startsWith('http://') && !rawBackendUrl.includes('localhost') && !rawBackendUrl.includes('127.0.0.1')) {
+    rawBackendUrl = rawBackendUrl.replace(/^http:\/\//, 'https://');
+  }
+  return rawBackendUrl.endsWith('/api') ? rawBackendUrl.replace(/\/api$/, '') : rawBackendUrl;
+};
 
+export const BACKEND_URL = getBackendUrl();
 export const API = `${BACKEND_URL}/api`;
 
 export function AuthProvider({ children }) {
@@ -18,9 +22,18 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const initApp = async () => {
       try {
-        const res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
-        const data = await res.json();
-        window.csrfToken = data.csrfToken;
+        let res;
+        try {
+          res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+        } catch (e) {
+          // Retry once after 2s for backend cold-starts (e.g. Render spin-up)
+          await new Promise(r => setTimeout(r, 2000));
+          res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+        }
+        if (res && res.ok) {
+          const data = await res.json();
+          if (data?.csrfToken) window.csrfToken = data.csrfToken;
+        }
       } catch (err) {
         console.error('Failed to fetch CSRF token', err);
       }

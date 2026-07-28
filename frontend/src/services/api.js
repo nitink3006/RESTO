@@ -49,9 +49,15 @@ const fetchWithAuth = async (url, options = {}) => {
     try {
       response = await fetch(url, options);
     } catch (networkErr) {
-      console.error('Network / API request failure:', networkErr);
-      toast.error('Network error. Unable to connect to server.');
-      return { success: false, message: 'Network connection error' };
+      // Retry once after 2s to allow sleeping backend containers (e.g. Render) time to spin up
+      try {
+        await new Promise(r => setTimeout(r, 2000));
+        response = await fetch(url, options);
+      } catch (retryErr) {
+        console.error('Network / API request failure:', retryErr);
+        toast.error('Unable to connect to server. Please check your network or backend deployment status.');
+        return { success: false, message: 'Network connection error' };
+      }
     }
     
     // Handle CSRF token invalidation auto-refresh and retry
