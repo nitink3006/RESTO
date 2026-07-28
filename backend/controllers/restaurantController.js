@@ -19,7 +19,7 @@ exports.createRestaurant = async (req, res, next) => {
     const restaurant = await Restaurant.create(restaurantData);
 
     // Generate QR Code
-    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
     const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
     restaurant.qrCodeUrl = qrDataUrl;
@@ -103,7 +103,7 @@ exports.updateRestaurant = async (req, res, next) => {
     
     if (isSlugModified) {
       const QRCode = require('qrcode');
-      const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
       const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
       const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
       restaurant.qrCodeUrl = qrDataUrl;
@@ -154,7 +154,7 @@ exports.regenerateQR = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Not authorized to modify this restaurant' });
     }
 
-    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
     const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
     restaurant.qrCodeUrl = qrDataUrl;
@@ -237,7 +237,7 @@ exports.createBranch = async (req, res, next) => {
     const branch = await Restaurant.create(branchData);
 
     // Generate QR Code for branch
-    const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const menuUrl = `${frontendUrl}/menu/${branch.slug}`;
     const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
     branch.qrCodeUrl = qrDataUrl;
@@ -328,7 +328,7 @@ exports.seedDemo = async (req, res, next) => {
       }
       
       const QRCode = require('qrcode');
-      const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
       const menuUrl = `${frontendUrl}/menu/${branch.slug}`;
       const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
       branch.qrCodeUrl = qrDataUrl;

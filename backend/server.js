@@ -23,7 +23,6 @@ const envAllowedOrigins = process.env.ALLOWED_ORIGINS
 
 const allowedOrigins = [
   process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/$/, '') : null,
-  'https://resto-sigma-three.vercel.app',
   'http://localhost:5173',
   'http://localhost:3000',
   'http://localhost:5174',

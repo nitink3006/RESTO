@@ -7,8 +7,8 @@ const getBackendUrl = () => {
   let rawBackendUrl = import.meta.env.VITE_BACKEND_URL;
   const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-  if (!rawBackendUrl || (!isLocal && (rawBackendUrl.includes('localhost') || rawBackendUrl.includes('127.0.0.1')))) {
-    rawBackendUrl = isLocal ? 'http://localhost:5000' : 'https://resto-5y08.onrender.com';
+  if (!rawBackendUrl) {
+    rawBackendUrl = isLocal ? 'http://localhost:5000' : (typeof window !== 'undefined' ? window.location.origin : '');
   }
   rawBackendUrl = rawBackendUrl.trim().replace(/\/$/, '');
   if (typeof window !== 'undefined' && window.location.protocol === 'https:' && rawBackendUrl.startsWith('http://') && !rawBackendUrl.includes('localhost') && !rawBackendUrl.includes('127.0.0.1')) {

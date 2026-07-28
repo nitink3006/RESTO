@@ -62,7 +62,7 @@ const seedDemoData = async () => {
   });
 
   // Generate QR
-  const frontendUrl = process.env.FRONTEND_URL || 'https://resto-sigma-three.vercel.app';
+  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
   const menuUrl = `${frontendUrl}/menu/${restaurant.slug}`;
   const qrDataUrl = await QRCode.toDataURL(menuUrl, { width: 500, margin: 2, color: { dark: '#1a1a2e', light: '#ffffff' } });
   restaurant.qrCodeUrl = qrDataUrl;
