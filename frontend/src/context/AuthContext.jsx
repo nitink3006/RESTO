@@ -4,7 +4,12 @@ import { api } from '../services/api';
 const AuthContext = createContext(null);
 
 const getBackendUrl = () => {
-  let rawBackendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000').trim().replace(/\/$/, '');
+  let rawBackendUrl = import.meta.env.VITE_BACKEND_URL;
+  if (!rawBackendUrl) {
+    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    rawBackendUrl = isLocal ? 'http://localhost:5000' : 'https://resto-5y08.onrender.com';
+  }
+  rawBackendUrl = rawBackendUrl.trim().replace(/\/$/, '');
   if (typeof window !== 'undefined' && window.location.protocol === 'https:' && rawBackendUrl.startsWith('http://') && !rawBackendUrl.includes('localhost') && !rawBackendUrl.includes('127.0.0.1')) {
     rawBackendUrl = rawBackendUrl.replace(/^http:\/\//, 'https://');
   }
