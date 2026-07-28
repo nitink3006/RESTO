@@ -25,14 +25,11 @@ export function AuthProvider({ children }) {
 
   const fetchUser = async () => {
     try {
-      // Use standard fetch with credentials since api.js methods might be circular
-      const res = await fetch(`${API}/auth/me`, { credentials: 'include' });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await api.getMe();
+      if (data && data.success) {
         setUser(data.data);
-        const rRes = await fetch(`${API}/restaurants/my/restaurant`, { credentials: 'include' });
-        const rData = await rRes.json();
-        if (rData.success) setRestaurant(rData.data);
+        const rData = await api.getMyRestaurant();
+        if (rData && rData.success) setRestaurant(rData.data);
       } else {
         setUser(null);
       }
@@ -46,19 +43,13 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     try {
-      const res = await fetch(`${API}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.csrfToken },
-        body: JSON.stringify({ email, password }),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data.success) {
+      const data = await api.login({ email, password });
+      if (data && data.success) {
         setUser(data.data.user);
-        await fetchUser(); // get restaurant
+        await fetchUser();
         return { success: true };
       }
-      return { success: false, message: data.message };
+      return { success: false, message: data?.message || 'Login failed' };
     } catch (err) {
       return { success: false, message: err.message };
     }
@@ -66,18 +57,12 @@ export function AuthProvider({ children }) {
 
   const register = async (userData) => {
     try {
-      const res = await fetch(`${API}/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(userData),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data.success) {
+      const data = await api.register(userData);
+      if (data && data.success) {
         setUser(data.data.user);
         return { success: true };
       }
-      return { success: false, message: data.message };
+      return { success: false, message: data?.message || 'Registration failed' };
     } catch (err) {
       return { success: false, message: err.message };
     }
@@ -85,7 +70,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      await fetch(`${API}/auth/logout`, { credentials: 'include' });
+      await api.logout();
     } catch (e) {
       console.error(e);
     }

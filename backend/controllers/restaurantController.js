@@ -324,7 +324,7 @@ exports.seedDemo = async (req, res, next) => {
         console.log('SeedDemo - Branch created successfully with ID:', branch._id);
       } catch (e) {
         console.error('SeedDemo - Error creating branch:', e);
-        return res.status(500).json({ success: false, message: e.message });
+        return next(e);
       }
       
       const QRCode = require('qrcode');
@@ -350,10 +350,11 @@ exports.seedDemo = async (req, res, next) => {
       const itemToUpdate = await MenuItem.findById(butterChicken._id);
       const existingOverrideIndex = itemToUpdate.branchOverrides.findIndex(o => o.branchId.toString() === branch._id.toString());
       if (existingOverrideIndex > -1) {
-        itemToUpdate.branchOverrides[existingOverrideIndex] = branchOverride;
+        itemToUpdate.branchOverrides.set(existingOverrideIndex, branchOverride);
       } else {
         itemToUpdate.branchOverrides.push(branchOverride);
       }
+      itemToUpdate.markModified('branchOverrides');
       await itemToUpdate.save();
 
       branch.mealOfDay = [butterChicken._id];
