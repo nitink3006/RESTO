@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../services/api';
 
+const AuthContext = createContext(null);
+
 const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000').trim().replace(/\/$/, '');
 export const BACKEND_URL = rawBackendUrl.endsWith('/api')
   ? rawBackendUrl.replace(/\/api$/, '')
