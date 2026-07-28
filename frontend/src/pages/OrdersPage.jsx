@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
 import { generateBillHTML } from '../utils/printUtils';
@@ -26,16 +26,23 @@ export default function OrdersPage() {
   const itemsPerPage = 12;
 
   const { socket } = useSocket();
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     if (activeBranch?._id) {
       loadOrders();
     }
+    return () => {
+      mountedRef.current = false;
+    };
   }, [activeBranch]);
 
   useEffect(() => {
     if (socket) {
-      const handleUpdate = () => loadOrders();
+      const handleUpdate = () => {
+        if (mountedRef.current) loadOrders();
+      };
       socket.on('newOrder', handleUpdate);
       socket.on('orderUpdate', handleUpdate);
       return () => {
@@ -46,8 +53,9 @@ export default function OrdersPage() {
   }, [socket, activeBranch]);
 
   const loadOrders = async () => {
+    if (!activeBranch?._id) return;
     const res = await api.getOrders(activeBranch._id);
-    if (res.success) {
+    if (mountedRef.current && res && res.success) {
       if (user?.role === 'waiter') {
         const myOrders = res.data.filter(o => 
           o.createdBy?._id === user._id || 
@@ -59,7 +67,9 @@ export default function OrdersPage() {
         setOrders(res.data);
       }
     }
-    setLoading(false);
+    if (mountedRef.current) {
+      setLoading(false);
+    }
   };
 
   const handleStatusUpdate = async (orderId, status) => {

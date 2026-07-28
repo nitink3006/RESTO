@@ -7,6 +7,7 @@ const customerSchema = new mongoose.Schema({
   restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', required: true },
   tableId: { type: mongoose.Schema.Types.ObjectId, ref: 'Table' },
   sessionToken: { type: String },
+  sessionTokenExpiresAt: { type: Date },
   loyaltyPoints: { type: Number, default: 0 },
   totalSpent: { type: Number, default: 0 },
   totalOrders: { type: Number, default: 0 },
@@ -38,12 +39,18 @@ customerSchema.pre('save', function (next) {
 });
 
 customerSchema.methods.matchSessionToken = function (enteredToken) {
+  if (this.sessionTokenExpiresAt && new Date() > this.sessionTokenExpiresAt) {
+    return false;
+  }
   const hashedToken = crypto.createHash('sha256').update(enteredToken).digest('hex');
   return hashedToken === this.sessionToken;
 };
 
 customerSchema.index({ restaurantId: 1, phone: 1 });
+customerSchema.index({ restaurantId: 1, tableId: 1 });
 customerSchema.index({ restaurantId: 1, totalSpent: -1 });
+customerSchema.index({ restaurantId: 1, rfmSegment: 1 });
+customerSchema.index({ restaurantId: 1, isActive: 1 });
 customerSchema.index({ sessionToken: 1 });
 
 module.exports = mongoose.model('Customer', customerSchema);

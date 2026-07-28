@@ -17,5 +17,8 @@ const tableSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 tableSchema.index({ restaurantId: 1, tableNumber: 1 }, { unique: true });
+tableSchema.index({ restaurantId: 1, status: 1 });
+tableSchema.index({ restaurantId: 1, assignedWaiter: 1 });
+tableSchema.index({ restaurantId: 1, isActive: 1 });
 
 module.exports = mongoose.model('Table', tableSchema);

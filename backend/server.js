@@ -17,16 +17,49 @@ const { initCronJobs } = require('./jobs/cronJobs');
 initCronJobs();
 
 
-const allowedOrigins = [process.env.FRONTEND_URL, 'http://localhost:5173'].filter(Boolean);
+const envAllowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim().replace(/\/$/, ''))
+  : [];
+
+const allowedOrigins = [
+  process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/$/, '') : null,
+  'https://resto-sigma-three.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:5174',
+  ...envAllowedOrigins
+].filter(Boolean);
+
+const isOriginAllowed = (origin) => {
+  if (!origin) return true;
+  const cleanOrigin = origin.replace(/\/$/, '');
+  if (allowedOrigins.includes(cleanOrigin)) return true;
+
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    try {
+      const hostname = new URL(origin).hostname;
+      if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.vercel.app')) {
+        return true;
+      }
+    } catch (e) {
+      // invalid URL string
+    }
+  }
+  return false;
+};
+
 const corsOptions = {
   origin: function (origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (isOriginAllowed(origin)) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      console.log(`❌ Blocked by CORS: ${origin}`);
+      callback(null, false);
     }
   },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'x-session-token', 'x-requested-with'],
   credentials: true
 };
 
@@ -49,14 +82,7 @@ connectDB().then(async () => {
        await demoResto.save();
     }
     
-    // Backfill missing createdBy on old orders with an actual Waiter
-    const User = require('./models/User');
-    const Order = require('./models/Order');
-    const waiter = await User.findOne({ role: 'waiter' }) || await User.findOne({ role: 'staff' });
-    if (waiter) {
-      await Order.updateMany({}, { $set: { createdBy: waiter._id } });
-      console.log('Orders updated with Waiter:', waiter.name);
-    }
+
   } catch (e) {
     console.error('Startup tasks failed:', e.message);
   }
@@ -73,17 +99,21 @@ app.use(mongoSanitize());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 const csrf = require('csurf');
+if (process.env.NODE_ENV === 'production' && process.env.DISABLE_CSRF === 'true') {
+  console.warn('⚠️ WARNING: DISABLE_CSRF=true is strictly IGNORED in production mode for security.');
+}
+
 const csrfProtection = (req, res, next) => {
-  if (process.env.NODE_ENV !== 'production' && process.env.DISABLE_CSRF === 'true') {
-    // Generate a dummy token in dev so frontend doesn't crash if it expects one
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd && process.env.DISABLE_CSRF === 'true') {
     req.csrfToken = () => 'dev-csrf-token-bypass';
     return next();
   }
   return csrf({ 
     cookie: { 
       httpOnly: true, 
-      secure: true, 
-      sameSite: 'none'
+      secure: isProd, 
+      sameSite: isProd ? 'none' : 'lax'
     } 
   })(req, res, next);
 };
@@ -133,6 +163,9 @@ app.use('/api/upload', require('./routes/upload'));
 
 const { protect, authorize } = require('./middleware/auth');
 app.get('/api/debug', protect, authorize('superadmin'), async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ success: false, message: 'Resource not found' });
+  }
   const User = require('./models/User');
   const Restaurant = require('./models/Restaurant');
   const owner = await User.findOne({ email: 'owner@demo.com' });
@@ -183,6 +216,15 @@ io.on('connection', (socket) => {
   console.log(`🔌 Socket connected: ${socket.id}`);
   
   socket.on('joinRestaurant', (restaurantId) => {
+    if (!restaurantId) return;
+
+    // Leave any previously joined restaurant rooms to prevent room leakage across branches
+    socket.rooms.forEach(room => {
+      if (room.startsWith('restaurant_')) {
+        socket.leave(room);
+      }
+    });
+
     if (socket.user) {
       const u = socket.user;
       if (
@@ -201,16 +243,48 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('leaveRestaurant', (restaurantId) => {
+    if (restaurantId) {
+      socket.leave(`restaurant_${restaurantId}`);
+      socket.leave(`restaurant_${restaurantId}_public`);
+      console.log(`🚪 Socket ${socket.id} left restaurant_${restaurantId}`);
+    }
+  });
+
   socket.on('joinKitchen', (userId) => {
+    if (!userId) return;
+
+    // Leave existing kitchen rooms before joining new one
+    socket.rooms.forEach(room => {
+      if (room.startsWith('kitchen_')) {
+        socket.leave(room);
+      }
+    });
+
     if (socket.user && (socket.user._id === userId || socket.user.role === 'superadmin' || socket.user.role === 'owner')) {
       socket.join(`kitchen_${userId}`);
       console.log(`🍳 Socket ${socket.id} joined kitchen_${userId}`);
     }
   });
 
+  socket.on('leaveKitchen', (userId) => {
+    if (userId) {
+      socket.leave(`kitchen_${userId}`);
+      console.log(`🚪 Socket ${socket.id} left kitchen_${userId}`);
+    }
+  });
+
+  socket.on('disconnecting', () => {
+    socket.rooms.forEach(room => {
+      if (room !== socket.id) {
+        socket.leave(room);
+      }
+    });
+  });
+
   socket.on('disconnect', () => {
     console.log(`❌ Socket disconnected: ${socket.id}`);
-    // Clear user reference to prevent memory leaks
+    socket.removeAllListeners();
     socket.user = null;
   });
 });

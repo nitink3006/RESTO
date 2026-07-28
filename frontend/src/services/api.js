@@ -4,40 +4,100 @@ import toast from 'react-hot-toast';
 const getHeaders = () => {
   const headers = { 'Content-Type': 'application/json' };
   if (window.csrfToken) headers['X-CSRF-Token'] = window.csrfToken;
+  const custToken = sessionStorage.getItem('resto_customer_session_token');
+  if (custToken) headers['x-session-token'] = custToken;
   return headers;
 };
 
-const fetchWithAuth = async (url, options = {}) => {
-  options.credentials = 'include';
-  if (!options.headers) {
-    options.headers = getHeaders();
+const refreshCsrfToken = async () => {
+  try {
+    const res = await fetch(`${API}/csrf-token`, { credentials: 'include' });
+    const data = await res.json();
+    if (data && data.csrfToken) {
+      window.csrfToken = data.csrfToken;
+      return data.csrfToken;
+    }
+  } catch (e) {
+    console.error("Failed to fetch CSRF token", e);
   }
-  
-  const isModifyingRequest = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method || 'GET');
-  if (isModifyingRequest && !options.headers['X-CSRF-Token']) {
-    console.error("Blocked request due to missing CSRF token");
-    toast.error('Security token missing. Please refresh the page.');
-    return Promise.resolve({ success: false, message: 'CSRF token missing' });
-  }
+  return null;
+};
 
-  const response = await fetch(url, options);
-  
-  if (response.status === 401) {
-     window.dispatchEvent(new Event('auth-expired'));
+const fetchWithAuth = async (url, options = {}) => {
+  try {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Network offline. Please check your internet connection.');
+      return { success: false, message: 'Network connection offline' };
+    }
+
+    options.credentials = 'include';
+    if (!options.headers) {
+      options.headers = getHeaders();
+    }
+    
+    const isModifyingRequest = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method || 'GET');
+    if (isModifyingRequest && !options.headers['X-CSRF-Token']) {
+      if (!window.csrfToken) {
+        await refreshCsrfToken();
+      }
+      if (window.csrfToken) {
+        options.headers['X-CSRF-Token'] = window.csrfToken;
+      }
+    }
+
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch (networkErr) {
+      console.error('Network / API request failure:', networkErr);
+      toast.error('Network error. Unable to connect to server.');
+      return { success: false, message: 'Network connection error' };
+    }
+    
+    // Handle CSRF token invalidation auto-refresh and retry
+    if (response.status === 403) {
+      const clone = response.clone();
+      const errorData = await clone.json().catch(() => ({}));
+      if (errorData?.code === 'EBADCSRFTOKEN' || errorData?.message?.toLowerCase().includes('csrf')) {
+        const newToken = await refreshCsrfToken();
+        if (newToken) {
+          options.headers['X-CSRF-Token'] = newToken;
+          try {
+            response = await fetch(url, options);
+          } catch (retryErr) {
+            toast.error('Network error during request retry.');
+            return { success: false, message: 'Network connection error' };
+          }
+        }
+      }
+    }
+
+    if (response.status === 401) {
+      toast.error('Session expired. Please log in again.');
+      window.dispatchEvent(new Event('auth-expired'));
+    } else if (response.status === 403 && !window.location.pathname.includes('/menu')) {
+      toast.error('Not Authorized: You do not have permission to perform this action.');
+    }
+
+    const data = await response.json().catch(() => ({}));
+    if (data && data.success === false && data.message && response.status >= 400 && response.status !== 401 && response.status !== 403) {
+      toast.error(data.message);
+    }
+
+    return data;
+  } catch (err) {
+    console.error('Unhandled fetch error:', err);
+    toast.error('An unexpected error occurred.');
+    return { success: false, message: err.message || 'Unexpected error' };
   }
-  
-  if (response.status === 403) {
-    toast.error('Not Authorized: You do not have permission to perform this action.');
-    // Optional: window.location.href = '/';
-  }
-  
-  return response.json();
 };
 
 export const api = {
   // Auth
   login: (data) => fetchWithAuth(`${API}/auth/login`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   register: (data) => fetchWithAuth(`${API}/auth/register`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
+  getMe: () => fetchWithAuth(`${API}/auth/me`, { headers: getHeaders() }),
+  logout: () => fetchWithAuth(`${API}/auth/logout`, { headers: getHeaders() }),
 
   // Restaurant
   createRestaurant: (data) => fetchWithAuth(`${API}/restaurants`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),

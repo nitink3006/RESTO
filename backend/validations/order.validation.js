@@ -14,7 +14,13 @@ const createOrderSchema = {
       menuItemId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid Menu Item ID"),
       quantity: z.number().int().positive("Quantity must be positive").max(100, "Quantity exceeds limit").or(z.string().regex(/^\d+$/).transform(Number).refine(val => val <= 100, { message: "Quantity exceeds limit" })),
       notes: z.string().optional(),
-      customizations: z.array(z.any()).optional()
+      customizations: z.array(z.object({
+        name: z.string().optional(),
+        selected: z.string().optional(),
+        price: z.number().min(0, "Customization price cannot be negative")
+          .or(z.string().regex(/^\d+(\.\d+)?$/, "Customization price must be a positive number").transform(Number))
+          .optional().default(0)
+      })).optional()
     })).min(1, "Order must contain at least one item"),
     customerInfo: z.object({
       name: z.string().optional(),
@@ -43,7 +49,13 @@ const addItemsToOrderSchema = {
       menuItemId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid Menu Item ID"),
       quantity: z.number().int().positive("Quantity must be positive").max(100, "Quantity exceeds limit").or(z.string().regex(/^\d+$/).transform(Number).refine(val => val <= 100, { message: "Quantity exceeds limit" })),
       notes: z.string().optional(),
-      customizations: z.array(z.any()).optional()
+      customizations: z.array(z.object({
+        name: z.string().optional(),
+        selected: z.string().optional(),
+        price: z.number().min(0, "Customization price cannot be negative")
+          .or(z.string().regex(/^\d+(\.\d+)?$/, "Customization price must be a positive number").transform(Number))
+          .optional().default(0)
+      })).optional()
     })).min(1, "Must add at least one item")
   })
 };

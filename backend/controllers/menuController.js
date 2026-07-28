@@ -2,6 +2,61 @@ const MenuCategory = require('../models/MenuCategory');
 const MenuItem = require('../models/MenuItem');
 const Combo = require('../models/Combo');
 const { emitToRestaurant, emitToPublic } = require('../utils/socketHelper');
+const { createClient } = require('redis');
+
+// ====== DISTRIBUTED REDIS & IN-MEMORY HYBRID MENU CACHE ======
+let redisClient = null;
+if (process.env.REDIS_URL) {
+  redisClient = createClient({ url: process.env.REDIS_URL });
+  redisClient.connect().catch(err => console.error('Redis connection error in menuController:', err));
+}
+
+const memoryMenuCache = new Map();
+const CACHE_TTL_SEC = 60; // 60s TTL
+
+const getCachedMenu = async (restaurantId) => {
+  if (!restaurantId) return null;
+  const key = `menuCache:${restaurantId.toString()}`;
+  if (redisClient && redisClient.isReady) {
+    try {
+      const data = await redisClient.get(key);
+      if (data) return JSON.parse(data);
+    } catch (err) {
+      console.error('Redis menu cache read error:', err);
+    }
+  }
+  const cached = memoryMenuCache.get(restaurantId.toString());
+  if (cached && (Date.now() - cached.timestamp < CACHE_TTL_SEC * 1000)) {
+    return cached.data;
+  }
+  return null;
+};
+
+const setCachedMenu = async (restaurantId, data) => {
+  if (!restaurantId) return;
+  const key = `menuCache:${restaurantId.toString()}`;
+  if (redisClient && redisClient.isReady) {
+    try {
+      await redisClient.setEx(key, CACHE_TTL_SEC, JSON.stringify(data));
+    } catch (err) {
+      console.error('Redis menu cache write error:', err);
+    }
+  }
+  memoryMenuCache.set(restaurantId.toString(), { timestamp: Date.now(), data });
+};
+
+const clearMenuCache = async (restaurantId) => {
+  if (!restaurantId) return;
+  const key = `menuCache:${restaurantId.toString()}`;
+  if (redisClient && redisClient.isReady) {
+    try {
+      await redisClient.del(key);
+    } catch (err) {
+      console.error('Redis menu cache clear error:', err);
+    }
+  }
+  memoryMenuCache.delete(restaurantId.toString());
+};
 
 // ====== CATEGORIES ======
 
@@ -14,6 +69,7 @@ exports.createCategory = async (req, res, next) => {
       restaurantId: req.params.restaurantId,
       displayOrder: req.body.displayOrder || count
     });
+    await clearMenuCache(req.params.restaurantId);
     if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: category });
   } catch (error) {
@@ -46,6 +102,7 @@ exports.updateCategory = async (req, res, next) => {
   try {
     const category = await MenuCategory.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    await clearMenuCache(category.restaurantId);
     if (req.io) { emitToRestaurant(req.io, category.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: category });
   } catch (error) {
@@ -57,6 +114,7 @@ exports.updateCategory = async (req, res, next) => {
 exports.deleteCategory = async (req, res, next) => {
   try {
     const category = await MenuCategory.findByIdAndUpdate(req.params.id, { isActive: false });
+    if (category) await clearMenuCache(category.restaurantId);
     if (req.io && category) { emitToRestaurant(req.io, category.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Category removed' });
   } catch (error) {
@@ -74,6 +132,7 @@ exports.createMenuItem = async (req, res, next) => {
       restaurantId: req.params.restaurantId,
       image: req.file ? `/uploads/${req.file.filename}` : req.body.image || ''
     });
+    await clearMenuCache(req.params.restaurantId);
     if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: item });
   } catch (error) {
@@ -112,6 +171,7 @@ exports.updateMenuItem = async (req, res, next) => {
     if (req.file) req.body.image = `/uploads/${req.file.filename}`;
     const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
+    await clearMenuCache(item.restaurantId);
     if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
@@ -126,6 +186,7 @@ exports.toggleAvailability = async (req, res, next) => {
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
     item.isAvailable = !item.isAvailable;
     await item.save();
+    await clearMenuCache(item.restaurantId);
     if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
@@ -152,6 +213,7 @@ exports.toggleMealOfDay = async (req, res, next) => {
       item.mealOfDayDate = today;
     }
     await item.save();
+    await clearMenuCache(item.restaurantId);
     if (req.io) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
@@ -163,6 +225,7 @@ exports.toggleMealOfDay = async (req, res, next) => {
 exports.deleteMenuItem = async (req, res, next) => {
   try {
     const item = await MenuItem.findByIdAndUpdate(req.params.id, { isActive: false });
+    if (item) await clearMenuCache(item.restaurantId);
     if (req.io && item) { emitToRestaurant(req.io, item.restaurantId, 'menuUpdate'); emitToPublic(req.io, item.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Item removed' });
   } catch (error) {
@@ -173,6 +236,12 @@ exports.deleteMenuItem = async (req, res, next) => {
 // @desc    Get full menu (categories with items) - Public
 exports.getFullMenu = async (req, res, next) => {
   try {
+    const cachedData = await getCachedMenu(req.params.restaurantId);
+    if (cachedData) {
+      res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+      return res.json(cachedData);
+    }
+
     const Restaurant = require('../models/Restaurant');
     const branch = await Restaurant.findById(req.params.restaurantId).lean();
     if (!branch) return res.status(404).json({ success: false, message: 'Restaurant not found' });
@@ -236,12 +305,16 @@ exports.getFullMenu = async (req, res, next) => {
     // Get meal of the day items
     const mealOfDayItems = enrichedItems.filter(item => item.isMealOfDay);
 
-    res.json({ 
+    const payload = { 
       success: true, 
       data: menu,
       combos: combos,
       mealOfDay: mealOfDayItems
-    });
+    };
+
+    await setCachedMenu(req.params.restaurantId, payload);
+    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    res.json(payload);
   } catch (error) {
     next(error);
   }
@@ -295,6 +368,7 @@ exports.updateBranchOverride = async (req, res, next) => {
       }
     }
     
+    await clearMenuCache(branchId);
     if (req.io) { emitToRestaurant(req.io, branchId, 'menuUpdate'); emitToPublic(req.io, branchId, 'menuUpdate'); }
     res.json({ success: true, data: item });
   } catch (error) {
@@ -325,6 +399,7 @@ exports.createCombo = async (req, res, next) => {
       originalPrice,
       isVeg
     });
+    await clearMenuCache(req.params.restaurantId);
     if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); emitToPublic(req.io, req.params.restaurantId, 'menuUpdate'); }
     res.status(201).json({ success: true, data: combo });
   } catch (error) {
@@ -360,6 +435,7 @@ exports.updateCombo = async (req, res, next) => {
     }
     const combo = await Combo.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!combo) return res.status(404).json({ success: false, message: 'Combo not found' });
+    await clearMenuCache(combo.restaurantId);
     if (req.io) { emitToRestaurant(req.io, combo.restaurantId, 'menuUpdate'); emitToPublic(req.io, combo.restaurantId, 'menuUpdate'); }
     res.json({ success: true, data: combo });
   } catch (error) {
@@ -371,6 +447,7 @@ exports.updateCombo = async (req, res, next) => {
 exports.deleteCombo = async (req, res, next) => {
   try {
     const combo = await Combo.findByIdAndUpdate(req.params.id, { isActive: false });
+    if (combo) await clearMenuCache(combo.restaurantId);
     if (req.io && combo) { emitToRestaurant(req.io, combo.restaurantId, 'menuUpdate'); emitToPublic(req.io, combo.restaurantId, 'menuUpdate'); }
     res.json({ success: true, message: 'Combo removed' });
   } catch (error) {

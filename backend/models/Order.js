@@ -82,10 +82,12 @@ orderSchema.pre('save', async function(next) {
 });
 
 orderSchema.index({ restaurantId: 1, createdAt: -1 });
+orderSchema.index({ restaurantId: 1, status: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, status: 1 });
 orderSchema.index({ restaurantId: 1, orderType: 1 });
 orderSchema.index({ restaurantId: 1, paymentStatus: 1 });
 orderSchema.index({ restaurantId: 1, assignedTo: 1, status: 1 });
 orderSchema.index({ tableId: 1, status: 1 });
+orderSchema.index({ restaurantId: 1, 'customerInfo.phone': 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

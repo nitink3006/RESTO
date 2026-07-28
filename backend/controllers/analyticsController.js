@@ -96,39 +96,55 @@ exports.getDashboardStats = async (req, res, next) => {
 
 exports.getCustomerAnalytics = async (req, res, next) => {
   try {
-    let customers = await Customer.find({ restaurantId: req.params.restaurantId })
-      .populate('preferences.favoriteItems', 'name price')
-      .sort('-totalSpent').limit(50);
-      
+    const mongoose = require('mongoose');
+    const restId = new mongoose.Types.ObjectId(req.params.restaurantId);
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 50), 100);
+    const skip = (page - 1) * limit;
+
+    const [facetResults, segmentCounts, total] = await Promise.all([
+      Customer.find({ restaurantId: req.params.restaurantId })
+        .populate('preferences.favoriteItems', 'name price')
+        .sort('-totalSpent')
+        .skip(skip)
+        .limit(limit),
+      Customer.aggregate([
+        { $match: { restaurantId: restId } },
+        { $group: { _id: '$rfmSegment', count: { $sum: 1 } } }
+      ]),
+      Customer.countDocuments({ restaurantId: req.params.restaurantId })
+    ]);
+
     const Restaurant = require('../models/Restaurant');
     const restaurant = await Restaurant.findById(req.params.restaurantId);
     const tiers = restaurant?.settings?.loyaltyTiers || { bronzeMax: 3000, silverMax: 8000, goldMax: 15000 };
 
-    // Dynamically calculate tier and RFM in-memory without saving to DB (DB updates handled by cron job)
-    customers = customers.map((c) => {
+    const customers = facetResults.map((c) => {
       const custObj = c.toObject();
       let newTier = 'Platinum';
       if (custObj.totalSpent <= tiers.bronzeMax) newTier = 'Bronze';
       else if (custObj.totalSpent <= tiers.silverMax) newTier = 'Silver';
       else if (custObj.totalSpent <= tiers.goldMax) newTier = 'Gold';
-      
       custObj.loyaltyTier = newTier;
-      
-      let newRfm = 'new';
-      const daysSinceLast = custObj.lastVisit ? Math.floor((new Date() - custObj.lastVisit) / (1000 * 60 * 60 * 24)) : 0;
-      if (custObj.totalOrders >= 10 && custObj.totalSpent >= 10000) newRfm = 'champion';
-      else if (custObj.totalOrders >= 4) newRfm = 'loyal';
-      else if (daysSinceLast > 30 && custObj.totalOrders > 2) newRfm = 'at_risk';
-      else if (daysSinceLast > 60) newRfm = 'lost';
-      
-      custObj.rfmSegment = newRfm;
       return custObj;
     });
-    
-    const segments = { champion: 0, loyal: 0, potential: 0, new: 0, at_risk: 0, lost: 0 };
-    customers.forEach(c => { if (segments[c.rfmSegment] !== undefined) segments[c.rfmSegment]++; });
 
-    res.json({ success: true, data: { customers, segments, total: customers.length } });
+    const segments = { champion: 0, loyal: 0, potential: 0, new: 0, at_risk: 0, lost: 0 };
+    segmentCounts.forEach(s => {
+      if (s._id && segments[s._id] !== undefined) {
+        segments[s._id] = s.count;
+      }
+    });
+
+    res.json({
+      success: true,
+      data: {
+        customers,
+        segments,
+        pagination: { total, page, limit, pages: Math.ceil(total / limit) }
+      }
+    });
   } catch (error) {
     next(error);
   }

@@ -95,28 +95,96 @@ exports.deleteTable = async (req, res, next) => {
   }
 };
 
-// @desc    Occupy table (public)
+// @desc    Occupy table (public / authenticated)
 exports.occupyTable = async (req, res, next) => {
   try {
+    const Order = require('../models/Order');
+    const Customer = require('../models/Customer');
+    const crypto = require('crypto');
+
     let table = await Table.findById(req.params.id);
     if (!table) return res.status(404).json({ success: false, message: 'Table not found' });
-    if (table.status === 'occupied') {
-      return res.status(400).json({ success: false, message: 'Table is already occupied' });
+
+    const sanitizeStr = (str) => str ? String(str).substring(0, 100).replace(/[<>]/g, '') : null;
+    const custName = sanitizeStr(req.body.name);
+    const custPhone = sanitizeStr(req.body.phone);
+
+    // 1. Unauthenticated public request validation
+    if (!req.user) {
+      if (!custName || !custPhone) {
+        return res.status(400).json({ success: false, message: 'Name and valid phone number are required for table occupation.' });
+      }
     }
 
+    // 2. State verification: Reject occupied / maintenance / reserved tables for unauthorized users
+    if (!req.user && ['maintenance', 'reserved'].includes(table.status)) {
+      return res.status(400).json({ success: false, message: `Table is currently unavailable (Status: ${table.status})` });
+    }
+
+    if (table.status === 'occupied') {
+      // If public request, verify if it's the same customer re-scanning/re-occupying
+      if (!req.user && table.customerPhone && custPhone && table.customerPhone !== custPhone) {
+        return res.status(400).json({ success: false, message: 'Table is already occupied by another guest.' });
+      }
+    }
+
+    // 3. Active order check on table
+    const activeOrder = await Order.findOne({
+      tableId: table._id,
+      status: { $nin: ['completed', 'cancelled'] }
+    });
+
+    if (activeOrder && !req.user) {
+      const activeOrderCustPhone = activeOrder.customerInfo?.phone;
+      if (activeOrderCustPhone && custPhone && activeOrderCustPhone !== custPhone) {
+        return res.status(400).json({ success: false, message: 'Table has an active order in progress for another guest.' });
+      }
+    }
+
+    // 4. Customer & Session Token generation
+    let sessionToken = null;
+    if (custPhone) {
+      let customer = await Customer.findOne({ restaurantId: table.restaurantId, phone: custPhone });
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+      if (customer) {
+        customer.name = custName || customer.name;
+        customer.tableId = table._id;
+        customer.sessionToken = rawToken;
+        customer.sessionTokenExpiresAt = tokenExpires;
+        await customer.save();
+      } else if (custName) {
+        customer = await Customer.create({
+          name: custName,
+          phone: custPhone,
+          restaurantId: table.restaurantId,
+          tableId: table._id,
+          sessionToken: rawToken,
+          sessionTokenExpiresAt: tokenExpires
+        });
+      }
+      sessionToken = rawToken;
+    }
+
+    // 5. Update table allocation
     table.status = 'occupied';
-    
-    const sanitizeStr = (str) => str ? String(str).substring(0, 100).replace(/[<>]/g, '') : null;
-    table.customerName = sanitizeStr(req.body.name);
-    table.customerPhone = sanitizeStr(req.body.phone);
+    if (custName) table.customerName = custName;
+    if (custPhone) table.customerPhone = custPhone;
+    if (activeOrder) table.currentOrderId = activeOrder._id;
     await table.save();
-    
-    // Emit socket event to notify owner/staff/waiter
+
+    // 6. Real-time updates via Socket.IO
     if (req.io) {
       emitToRestaurant(req.io, table.restaurantId, 'tableUpdate', table);
       emitToPublic(req.io, table.restaurantId, 'tableUpdate', { _id: table._id, status: table.status, tableNumber: table.tableNumber });
     }
-    res.json({ success: true, data: table });
+
+    res.json({
+      success: true,
+      data: table,
+      sessionToken: sessionToken
+    });
   } catch (error) {
     next(error);
   }

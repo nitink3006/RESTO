@@ -59,8 +59,12 @@ export default function CustomerMenu() {
   useEffect(() => {
     if (!restaurant?._id || !socket) return;
     
-    // Explicitly join the restaurant room since CustomerMenu is public and AuthContext doesn't know the restaurant yet
-    socket.emit('joinRestaurant', restaurant._id);
+    const handleJoin = () => {
+      socket.emit('joinRestaurant', restaurant._id);
+    };
+
+    handleJoin();
+    socket.on('connect', handleJoin);
 
     const handleTableUpdate = (updatedTable) => {
       api.getAvailableTables(restaurant._id).then(res => { if (res.success) setTables(res.data); });
@@ -75,14 +79,19 @@ export default function CustomerMenu() {
       if (placedOrder && data?.orderId === placedOrder._id) refreshOrder(placedOrder._id);
     };
     
+    socket.off('tableUpdate', handleTableUpdate);
+    socket.off('orderUpdate', handleOrderUpdate);
+
     socket.on('tableUpdate', handleTableUpdate);
     socket.on('orderUpdate', handleOrderUpdate);
     
     return () => {
+      socket.off('connect', handleJoin);
       socket.off('tableUpdate', handleTableUpdate);
       socket.off('orderUpdate', handleOrderUpdate);
+      socket.emit('leaveRestaurant', restaurant._id);
     };
-  }, [restaurant, placedOrder, socket]);
+  }, [restaurant?._id, placedOrder?._id, socket]);
 
   // Fallback Polling (in case sockets drop on mobile browsers)
   useEffect(() => {
@@ -345,11 +354,18 @@ export default function CustomerMenu() {
     if (customer.phone.length < 10) { toast.error('Enter valid phone'); return; }
     if (!customer.tableNumber) { toast.error('Please select a table'); return; }
     
-    // Optimistically update table status to occupied
+    // Update table status to occupied
     const tbl = tables.find(t => String(t.tableNumber) === String(customer.tableNumber));
     const occupyId = tbl?._id || tableIdFromQR;
     if (occupyId) {
-      await api.occupyTablePublic(occupyId, { name: customer.name, phone: customer.phone });
+      const res = await api.occupyTablePublic(occupyId, { name: customer.name, phone: customer.phone });
+      if (res && res.success === false) {
+        toast.error(res.message || 'Table could not be occupied');
+        return;
+      }
+      if (res && res.sessionToken) {
+        sessionStorage.setItem('resto_customer_session_token', res.sessionToken);
+      }
     }
     
     setView('menu');

@@ -13,4 +13,7 @@ const expenseSchema = new mongoose.Schema({
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });
 
+expenseSchema.index({ restaurantId: 1, date: -1 });
+expenseSchema.index({ restaurantId: 1, category: 1 });
+
 module.exports = mongoose.model('Expense', expenseSchema);

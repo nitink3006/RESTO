@@ -15,29 +15,46 @@ export default function KitchenDisplay() {
 
   const { socket } = useSocket();
 
+  const mountedRef = useRef(true);
+  const updateTimerRef = useRef(null);
+
   useEffect(() => {
+    mountedRef.current = true;
     if (activeBranch?._id) {
       loadOrders();
     }
+    return () => {
+      mountedRef.current = false;
+      if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
+    };
   }, [activeBranch]);
+
+  const debouncedLoadOrders = () => {
+    if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
+    updateTimerRef.current = setTimeout(() => {
+      loadOrders();
+    }, 300);
+  };
 
   useEffect(() => {
     if (socket) {
       const handleKitchenAssigned = () => {
         playAlert();
         toast('🔔 New Order Assigned!', { icon: '🍳', duration: 5000 });
-        loadOrders();
+        debouncedLoadOrders();
       };
       const handleKitchenRemoved = ({ orderId }) => {
-        setOrders(prev => prev.filter(o => o._id !== orderId));
+        if (mountedRef.current) {
+          setOrders(prev => prev.filter(o => o._id !== orderId));
+        }
         toast('Order reassigned to another member', { icon: '🔄' });
       };
       const handleNewOrder = () => {
         playAlert();
         toast('🔔 New Order!', { icon: '🍳', duration: 5000 });
-        loadOrders();
+        debouncedLoadOrders();
       };
-      const handleUpdate = () => loadOrders();
+      const handleUpdate = () => debouncedLoadOrders();
 
       if (isKitchenMember && user?._id) {
         socket.on('kitchenOrderAssigned', handleKitchenAssigned);
@@ -50,6 +67,7 @@ export default function KitchenDisplay() {
       socket.on('orderReassigned', handleUpdate);
 
       return () => {
+        if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
         if (isKitchenMember && user?._id) {
           socket.off('kitchenOrderAssigned', handleKitchenAssigned);
           socket.off('kitchenOrderRemoved', handleKitchenRemoved);
@@ -63,6 +81,7 @@ export default function KitchenDisplay() {
   }, [socket, isKitchenMember, user]);
 
   const loadOrders = async () => {
+    if (!activeBranch?._id) return;
     let res;
     if (isKitchenMember) {
       // Kitchen member sees only their orders
@@ -71,11 +90,13 @@ export default function KitchenDisplay() {
       // Owner/staff sees all active orders
       res = await api.getOrders(activeBranch._id, '?status=pending&status=confirmed&status=preparing&status=ready&status=served');
     }
-    if (res.success) {
+    if (mountedRef.current && res && res.success) {
       const active = res.data.filter(o => !['completed', 'cancelled'].includes(o.status));
       setOrders(active);
     }
-    setLoading(false);
+    if (mountedRef.current) {
+      setLoading(false);
+    }
   };
 
   const playAlert = () => {

@@ -56,13 +56,15 @@ const tenantCheck = (Model = null) => {
     let targetRestaurantId = null;
 
     if (Model) {
-      const id = req.params.id || req.params.orderId || req.params.customerId || req.params.itemId || req.params.staffId;
+      const id = req.params.id || req.params.orderId || req.params.customerId || 
+                 req.params.itemId || req.params.staffId || req.params.menuItemId || 
+                 req.params.categoryId || req.params.comboId || req.params.couponId || req.query.id;
       if (id) {
         try {
           const doc = await Model.findById(id).select('restaurantId');
-          if (doc) {
+          if (doc && doc.restaurantId) {
             targetRestaurantId = doc.restaurantId.toString();
-          } else {
+          } else if (!doc) {
             return res.status(404).json({ success: false, message: 'Resource not found' });
           }
         } catch (e) {
@@ -71,14 +73,16 @@ const tenantCheck = (Model = null) => {
       }
     }
 
-    if (!targetRestaurantId) {
-      if (req.params.restaurantId) {
-        targetRestaurantId = req.params.restaurantId;
-      }
+    if (!targetRestaurantId && req.params.restaurantId) {
+      targetRestaurantId = req.params.restaurantId.toString();
     }
 
-    if (req.body && req.body.restaurantId) {
-      const bodyRestId = req.body.restaurantId.toString();
+    if (!targetRestaurantId && req.query && req.query.restaurantId) {
+      targetRestaurantId = req.query.restaurantId.toString();
+    }
+
+    if (req.body && (req.body.restaurantId || req.body.branchId)) {
+      const bodyRestId = (req.body.restaurantId || req.body.branchId).toString();
       if (!targetRestaurantId) {
         targetRestaurantId = bodyRestId;
       } else if (targetRestaurantId.toString() !== bodyRestId) {
@@ -86,8 +90,12 @@ const tenantCheck = (Model = null) => {
       }
     }
 
+    if (!targetRestaurantId && req.user.restaurantId) {
+      targetRestaurantId = req.user.restaurantId.toString();
+    }
+
     if (!targetRestaurantId) {
-      return next(); 
+      return res.status(400).json({ success: false, message: 'Tenant context could not be verified' });
     }
 
     const hasAccess = 
