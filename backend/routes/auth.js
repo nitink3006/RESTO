@@ -23,6 +23,6 @@ router.post('/register', registerLimiter, validateRequest(registerSchema), regis
 router.post('/register/customer', registerLimiter, validateRequest(registerSchema), registerCustomer);
 router.post('/login', loginLimiter, validateRequest(loginSchema), login);
 router.get('/me', protect, getMe);
-router.get('/logout', logout);
+router.post('/logout', logout);
 
 module.exports = router;

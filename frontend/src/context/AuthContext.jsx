@@ -51,20 +51,7 @@ export function AuthProvider({ children }) {
     initApp();
   }, []);
 
-  const fetchUser = async (force = false) => {
-    const isPublicRoute = typeof window !== 'undefined' && (
-      window.location.pathname === '/login' || 
-      window.location.pathname === '/register' ||
-      window.location.pathname.startsWith('/menu/')
-    );
-
-    if (isPublicRoute && !force) {
-      setUser(null);
-      setRestaurant(null);
-      setLoading(false);
-      return;
-    }
-
+  const fetchUser = async () => {
     try {
       const data = await api.getMe();
       if (data && data.success) {
@@ -73,10 +60,11 @@ export function AuthProvider({ children }) {
         if (rData && rData.success) setRestaurant(rData.data);
       } else {
         setUser(null);
+        setRestaurant(null);
       }
     } catch (err) {
-      console.error(err);
       setUser(null);
+      setRestaurant(null);
     } finally {
       setLoading(false);
     }
@@ -117,6 +105,8 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setRestaurant(null);
+    localStorage.removeItem('activeBranchId');
+    sessionStorage.removeItem('resto_customer_session_token');
   };
 
   return (

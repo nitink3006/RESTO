@@ -13,6 +13,8 @@ export const BranchProvider = ({ children }) => {
   useEffect(() => {
     const fetchBranches = async () => {
       if (!user || !restaurant) {
+        setActiveBranch(null);
+        setBranches([]);
         setLoading(false);
         return;
       }

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { createOrder, getOrders, updateOrderStatus, updateItemStatus, updatePayment, getOrder, addItemsToOrder, getAnalytics, getKitchenOrders, getKitchenBoard, reassignOrder, submitReview } = require('../controllers/orderController');
+const { createOrder, getOrders, updateOrderStatus, updateItemStatus, updatePayment, getOrder, addItemsToOrder, getAnalytics, getKitchenOrders, getKitchenBoard, reassignOrder, submitReview, createOnlinePayment, verifyOnlinePayment } = require('../controllers/orderController');
 const { protect, optionalProtect, authorize, tenantCheck } = require('../middleware/auth');
 const validateRequest = require('../middleware/validateRequest');
 const { createOrderSchema, submitReviewSchema, addItemsToOrderSchema } = require('../validations/order.validation');
@@ -27,6 +27,8 @@ router.get('/:restaurantId/kitchen/my', protect, authorize('kitchen'), tenantChe
 router.get('/:restaurantId/kitchen/board', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(), getKitchenBoard);
 router.get('/:restaurantId', protect, authorize('owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'), tenantCheck(), getOrders);
 router.get('/single/:id', optionalProtect, getOrder);
+router.post('/:id/payment/order', optionalProtect, createOnlinePayment);
+router.post('/:id/payment/verify', optionalProtect, validateRequest({ body: require('zod').z.object({ razorpay_order_id: require('zod').z.string().min(1), razorpay_payment_id: require('zod').z.string().min(1), razorpay_signature: require('zod').z.string().min(1) }) }), verifyOnlinePayment);
 router.patch('/:id/status', protect, authorize('owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'), tenantCheck(Order), updateOrderStatus);
 router.patch('/:orderId/items/:itemId/status', protect, authorize('owner', 'manager', 'staff', 'kitchen', 'superadmin'), tenantCheck(Order), updateItemStatus);
 router.patch('/:id/payment', protect, authorize('owner', 'manager', 'staff', 'superadmin'), tenantCheck(Order), updatePayment);

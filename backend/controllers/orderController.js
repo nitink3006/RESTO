@@ -9,6 +9,73 @@ const { sendNotification } = require('../utils/notificationHelper');
 
 const LoyaltyService = require('../services/LoyaltyService');
 const StaffService = require('../services/StaffService');
+const crypto = require('crypto');
+const Razorpay = require('razorpay');
+
+const razorpayMode = process.env.RAZORPAY_MODE || 'test';
+const isRazorpayConfigured = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+
+const razorpay = isRazorpayConfigured
+  ? new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET })
+  : null;
+
+const canAccessCustomerOrder = async (req, order) => {
+  if (req.user) {
+    if (req.user.role === 'superadmin') return true;
+    const accessible = req.user.accessibleBranches?.map(id => id.toString()) || [];
+    return req.user.restaurantId?.toString() === order.restaurantId.toString() || accessible.includes(order.restaurantId.toString());
+  }
+
+  const token = req.headers['x-session-token'];
+  if (!token || !order.customerId) return false;
+  const customer = await Customer.findById(order.customerId);
+  return Boolean(customer?.matchSessionToken(token));
+};
+
+exports.createOnlinePayment = async (req, res, next) => {
+  try {
+    if (!razorpay) return res.status(503).json({ success: false, message: 'Online payments are not configured' });
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    if (!(await canAccessCustomerOrder(req, order))) return res.status(403).json({ success: false, message: 'Not authorized to pay this order' });
+    if (order.paymentStatus === 'paid') return res.status(400).json({ success: false, message: 'Order is already paid' });
+
+    const paymentOrder = await razorpay.orders.create({
+      amount: Math.round(order.total * 100),
+      currency: 'INR',
+      receipt: `resto_${order._id}`,
+      notes: { restoOrderId: order._id.toString() }
+    });
+    order.paymentMethod = 'online';
+    order.paymentProviderOrderId = paymentOrder.id;
+    await order.save();
+    res.json({ success: true, data: { orderId: paymentOrder.id, amount: paymentOrder.amount, currency: paymentOrder.currency, keyId: process.env.RAZORPAY_KEY_ID, mode: razorpayMode } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.verifyOnlinePayment = async (req, res, next) => {
+  try {
+    const { razorpay_order_id: providerOrderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body;
+    if (!razorpay || !providerOrderId || !paymentId || !signature) return res.status(400).json({ success: false, message: 'Incomplete payment verification data' });
+    const order = await Order.findById(req.params.id);
+    if (!order || order.paymentProviderOrderId !== providerOrderId) return res.status(400).json({ success: false, message: 'Payment order mismatch' });
+    if (!(await canAccessCustomerOrder(req, order))) return res.status(403).json({ success: false, message: 'Not authorized to verify this payment' });
+
+    const expected = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(`${providerOrderId}|${paymentId}`).digest('hex');
+    const valid = expected.length === signature.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+    if (!valid) return res.status(400).json({ success: false, message: 'Invalid payment signature' });
+
+    order.paymentProviderPaymentId = paymentId;
+    await order.save();
+    req.verifiedOnlinePayment = true;
+    req.body = { paymentStatus: 'paid', paymentMethod: 'online' };
+    return exports.updatePayment(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
 
 exports.createOrder = async (req, res, next) => {
   let session = null;
@@ -22,12 +89,12 @@ exports.createOrder = async (req, res, next) => {
     const sessionOpts = session ? { session } : {};
 
     const { restaurantId, tableId, items, orderType, customerInfo, waiterNotes, source } = req.body;
-    let { status, paymentStatus, paymentMethod } = req.body;
+    let { status } = req.body;
+    let paymentStatus = 'unpaid';
+    let paymentMethod = '';
 
     if (!req.user || !['owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'].includes(req.user.role)) {
       status = 'pending';
-      paymentStatus = 'unpaid';
-      paymentMethod = '';
     } else if (req.user.role !== 'superadmin') {
       const u = req.user;
       const hasAccess = 
@@ -167,8 +234,8 @@ exports.createOrder = async (req, res, next) => {
       source: source || 'qr-menu',
       subtotal, taxAmount, serviceCharge, discount, total,
       status: status || 'pending',
-      paymentStatus: paymentStatus || 'unpaid',
-      paymentMethod: paymentMethod || '',
+      paymentStatus,
+      paymentMethod,
       waiterNotes: waiterNotes || '', 
       createdBy,
       estimatedPrepTime: estimatedPrepTime || 15,
@@ -192,7 +259,9 @@ exports.createOrder = async (req, res, next) => {
     }
 
     restaurant.stats.totalOrders += 1;
-    restaurant.stats.totalRevenue += total;
+    if (paymentStatus === 'paid') {
+      restaurant.stats.totalRevenue += total;
+    }
     await restaurant.save(sessionOpts);
 
     if (session) {
@@ -390,6 +459,12 @@ exports.updateItemStatus = async (req, res, next) => {
 exports.updatePayment = async (req, res, next) => {
   let session = null;
   try {
+    if (req.body.paymentStatus === 'paid' && req.body.paymentMethod === 'online' && !req.verifiedOnlinePayment) {
+      return res.status(400).json({
+        success: false,
+        message: 'Online payments require verified payment-provider webhook integration.'
+      });
+    }
     try {
       session = await mongoose.startSession();
       session.startTransaction();
@@ -405,8 +480,20 @@ exports.updatePayment = async (req, res, next) => {
     }
     
     const previousPaymentStatus = order.paymentStatus;
-    order.paymentStatus = req.body.paymentStatus;
-    order.paymentMethod = req.body.paymentMethod || order.paymentMethod;
+    if (req.body.paymentStatus !== undefined) {
+      if (!['unpaid', 'partial', 'paid', 'refunded'].includes(req.body.paymentStatus)) {
+        if (session) await session.abortTransaction();
+        return res.status(400).json({ success: false, message: 'Invalid payment status' });
+      }
+      order.paymentStatus = req.body.paymentStatus;
+    }
+    if (req.body.paymentMethod !== undefined) {
+      if (!['cash', 'upi', 'card', 'wallet', 'online', 'split', ''].includes(req.body.paymentMethod)) {
+        if (session) await session.abortTransaction();
+        return res.status(400).json({ success: false, message: 'Invalid payment method' });
+      }
+      order.paymentMethod = req.body.paymentMethod;
+    }
     if (req.body.splitPayments) {
       order.splitPayments = req.body.splitPayments;
     }
@@ -414,7 +501,7 @@ exports.updatePayment = async (req, res, next) => {
     let updatedTable = null;
 
     // Process completion and inventory deduction ONLY when transitioning to 'paid' for the first time
-    if (req.body.paymentStatus === 'paid' && previousPaymentStatus !== 'paid') {
+    if (order.paymentStatus === 'paid' && previousPaymentStatus !== 'paid') {
       order.status = 'completed';
       if (order.tableId) {
         updatedTable = await Table.findByIdAndUpdate(
@@ -444,13 +531,26 @@ exports.updatePayment = async (req, res, next) => {
                 { new: true, ...sessionOpts }
               );
 
-              // If current stock was less than required quantity, set to 0 instead of negative
+              // If current stock was less than required quantity, set to 0 and alert deficit
               if (!updatedInv) {
+                const prevInv = await InventoryItem.findById(recipeItem.inventoryItemId).session(session);
+                const availableQty = prevInv ? prevInv.currentStock : 0;
+                const deficitQty = reqQty - availableQty;
+
                 updatedInv = await InventoryItem.findByIdAndUpdate(
                   recipeItem.inventoryItemId,
                   { $set: { currentStock: 0 } },
                   { new: true, ...sessionOpts }
                 );
+
+                console.warn(`⚠️ Stock Deficit Alert: ${prevInv?.name || 'Inventory item'} short by ${deficitQty} ${prevInv?.unit || ''} for Order ${order.orderNumber || order._id}`);
+
+                sendNotification(order.restaurantId, req.io, {
+                  message: `🚨 Stock Deficit Warning: ${prevInv?.name || 'Inventory item'} stock depleted (short by ${deficitQty} ${prevInv?.unit || ''}) during Order ${order.orderNumber || order._id}`,
+                  type: 'alert',
+                  targetRoles: ['owner', 'manager'],
+                  link: '/inventory'
+                });
               }
 
               if (updatedInv && updatedInv.currentStock <= updatedInv.lowStockAlert) {
@@ -480,7 +580,7 @@ exports.updatePayment = async (req, res, next) => {
     }
 
     // When payment completes the order, auto-assign any unassigned orders
-    if (req.body.paymentStatus === 'paid') {
+    if (order.paymentStatus === 'paid' && previousPaymentStatus !== 'paid') {
       await StaffService.autoAssignUnassignedOrders(order.restaurantId, req.io);
       
       // Payment notification
@@ -532,30 +632,38 @@ exports.getOrder = async (req, res, next) => {
       let authorizedCustomer = false;
 
       if (token) {
+        const isNotExpired = (cust) => cust && cust.sessionTokenExpiresAt && new Date(cust.sessionTokenExpiresAt) > new Date();
+
         if (order.customerId) {
           const customer = await Customer.findById(order.customerId);
-          if (customer && customer.sessionToken && customer.matchSessionToken(token)) {
+          if (customer && customer.sessionToken && customer.matchSessionToken(token) && isNotExpired(customer)) {
             authorizedCustomer = true;
           }
         }
 
         if (!authorizedCustomer && order.customerInfo?.phone) {
           const customer = await Customer.findOne({ restaurantId: order.restaurantId, phone: order.customerInfo.phone });
-          if (customer && customer.sessionToken && customer.matchSessionToken(token)) {
+          if (customer && customer.sessionToken && customer.matchSessionToken(token) && isNotExpired(customer)) {
             authorizedCustomer = true;
           }
         }
 
         if (!authorizedCustomer && order.tableId) {
-          const customer = await Customer.findOne({ restaurantId: order.restaurantId, tableId: order.tableId });
-          if (customer && customer.sessionToken && customer.matchSessionToken(token)) {
-            authorizedCustomer = true;
+          // Verify tableId session token ONLY if table has this active order and customer matches order details
+          const table = await Table.findById(order.tableId);
+          if (table && table.currentOrderId && table.currentOrderId.toString() === order._id.toString()) {
+            const customer = await Customer.findOne({ restaurantId: order.restaurantId, tableId: order.tableId });
+            if (customer && customer.sessionToken && customer.matchSessionToken(token) && isNotExpired(customer)) {
+              if (!order.customerInfo?.phone || customer.phone === order.customerInfo.phone) {
+                authorizedCustomer = true;
+              }
+            }
           }
         }
       }
 
       if (!authorizedCustomer) {
-        return res.status(403).json({ success: false, message: 'Not authorized: Valid customer session token required to view order details' });
+        return res.status(403).json({ success: false, message: 'Not authorized: Valid active customer session token required to view order details' });
       }
 
       // Protect PII for public customer view
@@ -666,6 +774,11 @@ exports.addItemsToOrder = async (req, res, next) => {
     order.taxAmount = order.subtotal * (taxRate / 100);
     order.serviceCharge = order.subtotal * (serviceRate / 100);
     order.total = order.subtotal + order.taxAmount + order.serviceCharge - (order.discount || 0);
+
+    // Adding items after payment requires the additional balance to be settled.
+    if (order.paymentStatus === 'paid') {
+      order.paymentStatus = 'partial';
+    }
     
     // If order was ready/served, move it back to preparing since new items were added
     if (['ready', 'served'].includes(order.status)) {
@@ -677,7 +790,9 @@ exports.addItemsToOrder = async (req, res, next) => {
     // Update restaurant revenue stats atomically
     const taxAdd = additionalSubtotal * (taxRate / 100);
     const serviceAdd = additionalSubtotal * (serviceRate / 100);
-    restaurant.stats.totalRevenue += (additionalSubtotal + taxAdd + serviceAdd);
+    if (order.paymentStatus === 'paid') {
+      restaurant.stats.totalRevenue += (additionalSubtotal + taxAdd + serviceAdd);
+    }
     await restaurant.save(sessionOpts);
 
     await session.commitTransaction();
@@ -741,7 +856,11 @@ exports.getAnalytics = async (req, res, next) => {
     end.setHours(23, 59, 59, 999);
     
     const mongoose = require('mongoose');
+    const Restaurant = require('../models/Restaurant');
     const restId = new mongoose.Types.ObjectId(restaurantId);
+
+    const restaurant = await Restaurant.findById(restaurantId).select('settings.timezone').lean();
+    const tz = restaurant?.settings?.timezone || 'Asia/Kolkata';
 
     // 1. Overall stats and status/type/payment breakdowns
     const overallAgg = await Order.aggregate([
@@ -779,7 +898,7 @@ exports.getAnalytics = async (req, res, next) => {
     const dailyAgg = await Order.aggregate([
       { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end }, status: 'completed' } },
       { $group: { 
-          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "+05:30" } }, 
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: tz } },
           revenue: { $sum: "$total" },
           count: { $sum: 1 }
         } 
@@ -812,7 +931,7 @@ exports.getAnalytics = async (req, res, next) => {
     // 4. Popular hours
     const hoursAgg = await Order.aggregate([
       { $match: { restaurantId: restId, createdAt: { $gte: start, $lte: end } } },
-      { $group: { _id: { $hour: { date: "$createdAt", timezone: "+05:30" } }, count: { $sum: 1 } } },
+      { $group: { _id: { $hour: { date: "$createdAt", timezone: tz } }, count: { $sum: 1 } } },
       { $sort: { _id: 1 } }
     ]);
     
@@ -871,42 +990,60 @@ exports.getKitchenBoard = async (req, res, next) => {
   try {
     const { restaurantId } = req.params;
 
-    // Get all kitchen members
-    const kitchenMembers = await User.find({ restaurantId, role: 'kitchen', isActive: true })
-      .select('name email phone avatar');
+    const [kitchenMembers, activeOrders] = await Promise.all([
+      User.find({ restaurantId, role: 'kitchen', isActive: true })
+        .select('name email phone avatar')
+        .lean(),
+      Order.find({
+        restaurantId,
+        status: { $nin: ['completed', 'cancelled'] }
+      })
+        .populate('customerId', 'name phone')
+        .populate('tableId', 'tableNumber')
+        .populate('assignedTo', 'name')
+        .sort('-createdAt')
+        .lean()
+    ]);
 
-    // Get all active orders with assignments
-    const activeOrders = await Order.find({
-      restaurantId,
-      status: { $nin: ['completed', 'cancelled'] }
-    })
-      .populate('customerId', 'name phone')
-      .populate('tableId', 'tableNumber')
-      .populate('assignedTo', 'name')
-      .sort('-createdAt');
-
-    // Group orders by kitchen member
-    const board = kitchenMembers.map(member => {
-      const memberOrders = activeOrders.filter(
-        o => o.assignedTo && o.assignedTo._id.toString() === member._id.toString()
-      );
-      return {
+    // Fast indexed Map lookup for O(N) single-pass assignment and stats calculation
+    const memberOrdersMap = new Map();
+    kitchenMembers.forEach(member => {
+      memberOrdersMap.set(member._id.toString(), {
         member: { _id: member._id, name: member.name, email: member.email, phone: member.phone },
-        orders: memberOrders,
-        stats: {
-          total: memberOrders.length,
-          pending: memberOrders.filter(o => o.status === 'pending').length,
-          preparing: memberOrders.filter(o => ['confirmed', 'preparing'].includes(o.status)).length,
-          ready: memberOrders.filter(o => o.status === 'ready').length,
-          served: memberOrders.filter(o => o.status === 'served').length,
-        }
-      };
+        orders: [],
+        stats: { total: 0, pending: 0, preparing: 0, ready: 0, served: 0 }
+      });
     });
 
-    // Unassigned orders
-    const unassigned = activeOrders.filter(o => !o.assignedTo);
+    const unassigned = [];
 
-    res.json({ success: true, data: { board, unassigned, totalActive: activeOrders.length } });
+    for (let i = 0; i < activeOrders.length; i++) {
+      const order = activeOrders[i];
+      const assignedId = order.assignedTo?._id?.toString() || order.assignedTo?.toString();
+
+      if (assignedId && memberOrdersMap.has(assignedId)) {
+        const target = memberOrdersMap.get(assignedId);
+        target.orders.push(order);
+        target.stats.total++;
+        if (order.status === 'pending') target.stats.pending++;
+        else if (['confirmed', 'preparing'].includes(order.status)) target.stats.preparing++;
+        else if (order.status === 'ready') target.stats.ready++;
+        else if (order.status === 'served') target.stats.served++;
+      } else {
+        unassigned.push(order);
+      }
+    }
+
+    const board = Array.from(memberOrdersMap.values());
+
+    res.json({
+      success: true,
+      data: {
+        board,
+        unassigned,
+        totalActive: activeOrders.length
+      }
+    });
   } catch (error) {
     next(error);
   }

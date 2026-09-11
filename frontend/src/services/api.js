@@ -1,8 +1,11 @@
 import { API } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 
-const getHeaders = () => {
-  const headers = { 'Content-Type': 'application/json' };
+const getHeaders = (isFormData = false) => {
+  const headers = {};
+  if (!isFormData) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (window.csrfToken) headers['X-CSRF-Token'] = window.csrfToken;
   const custToken = sessionStorage.getItem('resto_customer_session_token');
   if (custToken) headers['x-session-token'] = custToken;
@@ -56,13 +59,13 @@ const fetchWithAuth = async (url, options = {}) => {
     let response;
     try {
       response = await fetch(url, options);
-    } catch (networkErr) {
+    } catch {
       // Retry once after 2s to allow sleeping backend containers (e.g. Render) time to spin up
       try {
         await new Promise(r => setTimeout(r, 2000));
         response = await fetch(url, options);
-      } catch (retryErr) {
-        console.error('Network / API request failure:', retryErr);
+      } catch {
+        console.error('Network / API request failure');
         toast.error('Unable to connect to server. Please check your network or backend deployment status.');
         return { success: false, message: 'Network connection error' };
       }
@@ -78,7 +81,7 @@ const fetchWithAuth = async (url, options = {}) => {
           options.headers['X-CSRF-Token'] = newToken;
           try {
             response = await fetch(url, options);
-          } catch (retryErr) {
+          } catch {
             toast.error('Network error during request retry.');
             return { success: false, message: 'Network connection error' };
           }
@@ -113,7 +116,7 @@ export const api = {
   login: (data) => fetchWithAuth(`${API}/auth/login`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   register: (data) => fetchWithAuth(`${API}/auth/register`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   getMe: () => fetchWithAuth(`${API}/auth/me`, { headers: getHeaders() }),
-  logout: () => fetchWithAuth(`${API}/auth/logout`, { headers: getHeaders() }),
+  logout: () => fetchWithAuth(`${API}/auth/logout`, { method: 'POST', headers: getHeaders() }),
 
   // Restaurant
   createRestaurant: (data) => fetchWithAuth(`${API}/restaurants`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
@@ -166,6 +169,8 @@ export const api = {
   updateOrderStatus: (id, data) => fetchWithAuth(`${API}/orders/${id}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
   updateItemStatus: (orderId, itemId, data) => fetchWithAuth(`${API}/orders/${orderId}/items/${itemId}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
   updatePayment: (id, data) => fetchWithAuth(`${API}/orders/${id}/payment`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
+  createOnlinePayment: (id) => fetchWithAuth(`${API}/orders/${id}/payment/order`, { method: 'POST', headers: getHeaders() }),
+  verifyOnlinePayment: (id, data) => fetchWithAuth(`${API}/orders/${id}/payment/verify`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   submitReview: (id, data) => fetchWithAuth(`${API}/orders/${id}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
 
   // Plans
@@ -201,7 +206,7 @@ export const api = {
   deleteExpense: (id) => fetchWithAuth(`${API}/expenses/item/${id}`, { method: 'DELETE', headers: getHeaders() }),
 
   // Image upload
-  uploadImage: (formData) => fetchWithAuth(`${API}/upload`, { method: 'POST', headers: window.csrfToken ? { 'X-CSRF-Token': window.csrfToken } : {}, body: formData }),
+  uploadImage: (formData) => fetchWithAuth(`${API}/upload`, { method: 'POST', headers: getHeaders(true), body: formData }),
   
   // Inventory
   getInventory: (rid) => fetchWithAuth(`${API}/inventory/${rid}`, { headers: getHeaders() }),

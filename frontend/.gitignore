@@ -9,8 +9,13 @@ lerna-debug.log*
 
 # Dependencies
 node_modules
+
+# Build and coverage output
+build/
 dist
 dist-ssr
+coverage/
+out/
 *.local
 
 # Editor directories and files
@@ -25,7 +30,10 @@ dist-ssr
 *.sw?
 
 # Environment variables
+*.env
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local

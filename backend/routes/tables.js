@@ -18,13 +18,13 @@ const occupyLimiter = rateLimit({
 });
 
 const validateRequest = require('../middleware/validateRequest');
-const { occupyTableSchema, createTableSchema, updateTableSchema } = require('../validations/table.validation');
+const { occupyTableSchema, publicOccupyTableSchema, createTableSchema, updateTableSchema } = require('../validations/table.validation');
 
 router.post('/:restaurantId', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(), validateRequest(createTableSchema), createTable);
 router.get('/:restaurantId', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(), getTables);
 router.get('/:restaurantId/available', publicLimiter, getAvailableTables);
 router.get('/public/:id', publicLimiter, getPublicTable);
-router.patch('/public/:id/occupy', occupyLimiter, validateRequest(occupyTableSchema), occupyTable);
+router.patch('/public/:id/occupy', occupyLimiter, validateRequest(publicOccupyTableSchema), occupyTable);
 router.patch('/:id/occupy', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(Table), validateRequest(occupyTableSchema), occupyTable);
 router.put('/:id', protect, authorize('owner', 'manager', 'superadmin'), tenantCheck(Table), validateRequest(updateTableSchema), updateTable);
 router.patch('/:id/status', protect, authorize('owner', 'manager', 'staff', 'waiter', 'superadmin'), tenantCheck(Table), updateTableStatus);

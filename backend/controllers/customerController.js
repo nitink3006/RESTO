@@ -6,8 +6,17 @@ exports.getCustomerByPhone = async (req, res, next) => {
     const customer = await CustomerService.getCustomerByPhone(restaurantId, phone);
     if (!customer) return res.status(404).json({ success: false, message: 'Customer not found' });
     
+    const hasBranchAccess = req.user?.accessibleBranches?.some(
+      branchId => branchId.toString() === restaurantId
+    );
+    const hasStaffAccess = req.user && (
+      req.user.role === 'superadmin' ||
+      req.user.restaurantId?.toString() === restaurantId ||
+      hasBranchAccess
+    );
+
     let safeData = customer;
-    if (!req.user || (req.user.role !== 'superadmin' && req.user.restaurantId?.toString() !== restaurantId)) {
+    if (!hasStaffAccess) {
       // PII Masking
       const maskEmail = (email) => {
         if (!email) return email;
@@ -25,12 +34,7 @@ exports.getCustomerByPhone = async (req, res, next) => {
         name: customer.name.split(' ')[0], // only return first name
         phone: maskPhone(customer.phone),
         email: maskEmail(customer.email),
-        preferences: customer.preferences,
-        loyaltyPoints: customer.loyaltyPoints,
-        loyaltyTier: customer.loyaltyTier,
-        dob: customer.dob,
-        anniversary: customer.anniversary,
-        totalSpent: customer.totalSpent
+        preferences: customer.preferences
       };
     }
 
@@ -43,7 +47,14 @@ exports.getCustomerByPhone = async (req, res, next) => {
 exports.getCustomerOrders = async (req, res, next) => {
   try {
     const { customerId } = req.params;
-    const orders = await CustomerService.getCustomerOrders(customerId, req.user.restaurantId);
+    const Customer = require('../models/Customer');
+    const customer = await Customer.findById(customerId).select('restaurantId');
+    if (!customer) {
+      return res.status(404).json({ success: false, message: 'Customer not found' });
+    }
+
+    const targetRestaurantId = req.query.restaurantId || customer.restaurantId;
+    const orders = await CustomerService.getCustomerOrders(customerId, targetRestaurantId);
     res.json({ success: true, data: orders });
   } catch (error) {
     next(error);

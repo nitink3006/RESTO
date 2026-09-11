@@ -343,6 +343,38 @@ export default function CustomerMenu() {
 
   const handleSelectPayment = async (method) => {
     if (!placedOrder) return;
+    if (method === 'online') {
+      const payment = await api.createOnlinePayment(placedOrder._id);
+      if (!payment.success) {
+        toast.error(payment.message || 'Unable to start online payment');
+        return;
+      }
+      if (!window.Razorpay) {
+        toast.error('Payment checkout is unavailable. Please refresh and try again.');
+        return;
+      }
+      const checkout = new window.Razorpay({
+        key: payment.data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
+        amount: payment.data.amount,
+        currency: payment.data.currency,
+        name: restaurant.name,
+        description: `Order #${placedOrder.orderNumber || placedOrder._id}`,
+        order_id: payment.data.orderId,
+        handler: async (response) => {
+          const verified = await api.verifyOnlinePayment(placedOrder._id, response);
+          if (verified.success) {
+            setPlacedOrder(verified.data);
+            toast.success('Payment successful');
+          } else {
+            toast.error(verified.message || 'Payment verification failed');
+          }
+        },
+        prefill: { name: customer.name, contact: customer.phone },
+        theme: { color: '#ff6b35' }
+      });
+      checkout.open();
+      return;
+    }
     const res = await api.updatePayment(placedOrder._id, { paymentMethod: method });
     if (res.success) {
       setPlacedOrder(res.data);
@@ -606,7 +638,8 @@ export default function CustomerMenu() {
               {[
                 { id: 'cash', label: 'Cash', icon: '💵' },
                 { id: 'upi', label: 'UPI', icon: '📱' },
-                { id: 'card', label: 'Card', icon: '💳' }
+                { id: 'card', label: 'Card', icon: '💳' },
+                { id: 'online', label: 'Pay Online', icon: '🔒' }
               ].map(m => (
                 <button 
                   key={m.id}

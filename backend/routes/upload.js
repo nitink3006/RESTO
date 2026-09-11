@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
+const { uploadImage } = require('../services/storageService');
 const { protect, authorize } = require('../middleware/auth');
 const rateLimit = require('express-rate-limit');
 
@@ -37,16 +37,7 @@ router.post('/', protect, authorize('owner', 'manager', 'staff', 'superadmin'), 
     return res.status(400).json({ success: false, message: 'No image uploaded' });
   }
 
-  const filename = `img-${Date.now()}${path.extname(req.file.originalname)}`;
-  const dir = path.join(__dirname, '../uploads/images');
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  
-  const filepath = path.join(dir, filename);
-  fs.writeFileSync(filepath, req.file.buffer);
-
-  const imageUrl = `/uploads/images/${filename}`;
+  const imageUrl = await uploadImage(req.file.buffer, 'restoos/images');
   res.json({ success: true, url: imageUrl });
 });
 

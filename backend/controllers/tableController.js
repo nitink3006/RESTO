@@ -66,6 +66,8 @@ exports.updateTableStatus = async (req, res, next) => {
       updateData.currentOrderId = null;
       updateData.customerName = null;
       updateData.customerPhone = null;
+      const Customer = require('../models/Customer');
+      await Customer.updateMany({ tableId: req.params.id }, { $unset: { tableId: "" } });
     }
     const table = await Table.findByIdAndUpdate(
       req.params.id,
@@ -144,6 +146,9 @@ exports.occupyTable = async (req, res, next) => {
     // 4. Customer & Session Token generation
     let sessionToken = null;
     if (custPhone) {
+      // Unlink previous customer's tableId if a different guest occupies this table
+      await Customer.updateMany({ restaurantId: table.restaurantId, tableId: table._id, phone: { $ne: custPhone } }, { $unset: { tableId: "" } });
+
       let customer = await Customer.findOne({ restaurantId: table.restaurantId, phone: custPhone });
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours

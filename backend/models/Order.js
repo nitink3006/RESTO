@@ -39,6 +39,8 @@ const orderSchema = new mongoose.Schema({
   total: { type: Number, default: 0 },
   paymentStatus: { type: String, enum: ['unpaid', 'paid', 'partial', 'refunded'], default: 'unpaid' },
   paymentMethod: { type: String, enum: ['cash', 'upi', 'card', 'wallet', 'online', 'split', ''], default: '' },
+  paymentProviderOrderId: { type: String, default: '' },
+  paymentProviderPaymentId: { type: String, default: '' },
   splitPayments: [{
     customerName: { type: String },
     amount: { type: Number },

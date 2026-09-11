@@ -38,9 +38,19 @@ exports.createRestaurant = async (req, res, next) => {
 // @route   GET /api/restaurants/:id
 exports.getRestaurant = async (req, res, next) => {
   try {
-    const restaurant = await Restaurant.findById(req.params.id).populate('ownerId', 'name email');
+    const restaurant = await Restaurant.findById(req.params.id);
     if (!restaurant) return res.status(404).json({ success: false, message: 'Restaurant not found' });
-    res.json({ success: true, data: restaurant });
+    const hasBranchAccess = req.user.accessibleBranches?.some(
+      branchId => branchId.toString() === restaurant._id.toString()
+    );
+    const canAccess = req.user.role === 'superadmin' ||
+      restaurant.ownerId?.toString() === req.user._id.toString() ||
+      req.user.restaurantId?.toString() === restaurant._id.toString() ||
+      hasBranchAccess;
+    if (!canAccess) return res.status(403).json({ success: false, message: 'Not authorized to view this restaurant' });
+    const data = restaurant.toObject();
+    delete data.ownerId;
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -51,7 +61,7 @@ exports.getRestaurant = async (req, res, next) => {
 exports.getRestaurantBySlug = async (req, res, next) => {
   try {
     const { slug } = req.params;
-    const restaurant = await Restaurant.findOne({ slug: slug, isActive: true });
+    const restaurant = await Restaurant.findOne({ slug: slug, isActive: true }).select('-ownerId -subscription');
     if (!restaurant) {
       console.log(`❌ Restaurant not found for slug: ${slug}`);
       return res.status(404).json({ success: false, message: 'Restaurant not found' });
@@ -262,6 +272,16 @@ exports.createBranch = async (req, res, next) => {
 // @route   GET /api/restaurants/:id/branches
 exports.getBranches = async (req, res, next) => {
   try {
+    const hq = await Restaurant.findById(req.params.id).select('ownerId');
+    if (!hq) return res.status(404).json({ success: false, message: 'Restaurant not found' });
+    const hasBranchAccess = req.user.accessibleBranches?.some(
+      branchId => branchId.toString() === req.params.id
+    );
+    const canAccess = req.user.role === 'superadmin' ||
+      hq.ownerId?.toString() === req.user._id.toString() ||
+      req.user.restaurantId?.toString() === req.params.id ||
+      hasBranchAccess;
+    if (!canAccess) return res.status(403).json({ success: false, message: 'Not authorized to view branches' });
     const branches = await Restaurant.find({ hqId: req.params.id }).sort('-createdAt');
     res.json({ success: true, data: branches });
   } catch (error) {

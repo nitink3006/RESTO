@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   phone: { type: String, required: true, trim: true },
   password: { type: String, required: true, minlength: 6 },
-  role: { type: String, enum: ['superadmin', 'owner', 'manager', 'staff', 'waiter', 'kitchen'], default: 'owner' },
+  role: { type: String, enum: ['superadmin', 'owner', 'manager', 'staff', 'waiter', 'kitchen', 'customer'], default: 'owner' },
   restaurantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant' },
   accessibleBranches: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant' }], // For owners/superadmins
   avatar: { type: String, default: '' },

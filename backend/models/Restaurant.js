@@ -34,6 +34,7 @@ const restaurantSchema = new mongoose.Schema({
   qrCodeUrl: { type: String, default: '' },
   settings: {
     currency: { type: String, default: '₹' },
+    timezone: { type: String, default: 'Asia/Kolkata' },
     taxRate: { type: Number, default: 5 },
     serviceCharge: { type: Number, default: 0 },
     autoAcceptOrders: { type: Boolean, default: true },
@@ -68,12 +69,6 @@ const restaurantSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 restaurantSchema.pre('save', function(next) {
-  // Special handling for demo restaurant - make it clean and working
-  if (this.name === 'The Spice Kitchen') {
-    this.slug = 'the-spice-kitchen';
-    return next();
-  }
-
   if (!this.slug) {
     this.slug = slugify(this.name, { lower: true, strict: true });
   }

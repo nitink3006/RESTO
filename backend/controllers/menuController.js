@@ -3,6 +3,7 @@ const MenuItem = require('../models/MenuItem');
 const Combo = require('../models/Combo');
 const { emitToRestaurant, emitToPublic } = require('../utils/socketHelper');
 const { createClient } = require('redis');
+const { uploadImage } = require('../services/storageService');
 
 // ====== DISTRIBUTED REDIS & IN-MEMORY HYBRID MENU CACHE ======
 let redisClient = null;
@@ -127,10 +128,13 @@ exports.deleteCategory = async (req, res, next) => {
 // @desc    Create menu item
 exports.createMenuItem = async (req, res, next) => {
   try {
+    const image = req.file
+      ? await uploadImage(req.file.buffer, `restoos/${req.params.restaurantId}`)
+      : req.body.image || '';
     const item = await MenuItem.create({
       ...req.body,
       restaurantId: req.params.restaurantId,
-      image: req.file ? `/uploads/${req.file.filename}` : req.body.image || ''
+      image
     });
     await clearMenuCache(req.params.restaurantId);
     if (req.io) { emitToRestaurant(req.io, req.params.restaurantId, 'menuUpdate'); }
@@ -168,7 +172,7 @@ exports.getMenuItems = async (req, res, next) => {
 // @desc    Update menu item
 exports.updateMenuItem = async (req, res, next) => {
   try {
-    if (req.file) req.body.image = `/uploads/${req.file.filename}`;
+    if (req.file) req.body.image = await uploadImage(req.file.buffer, 'restoos/menu');
     const item = await MenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
     await clearMenuCache(item.restaurantId);

@@ -10,7 +10,11 @@ exports.getDashboardStats = async (req, res, next) => {
     const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
 
     const mongoose = require('mongoose');
+    const Restaurant = require('../models/Restaurant');
     const restId = new mongoose.Types.ObjectId(restaurantId);
+
+    const restaurantDoc = await Restaurant.findById(restaurantId).select('settings.timezone').lean();
+    const tz = restaurantDoc?.settings?.timezone || 'Asia/Kolkata';
 
     const [todayAgg, activeOrders, customers, topItems, todayExpenses] = await Promise.all([
       Order.aggregate([
@@ -44,10 +48,10 @@ exports.getDashboardStats = async (req, res, next) => {
     // Hourly Revenue using Aggregation
     const hourlyAgg = await Order.aggregate([
       { $match: { restaurantId: restId, createdAt: { $gte: today, $lte: todayEnd } } },
-      { $group: { _id: { $hour: "$createdAt" }, total: { $sum: "$total" } } }
+      { $group: { _id: { $hour: { date: "$createdAt", timezone: tz } }, total: { $sum: "$total" } } }
     ]);
     const hourlyRevenue = Array(24).fill(0);
-    hourlyAgg.forEach(h => { hourlyRevenue[h._id] = h.total; });
+    hourlyAgg.forEach(h => { if (h._id !== null && h._id !== undefined) hourlyRevenue[h._id] = h.total; });
 
     // Last 7 days revenue using Aggregation
     const sevenDaysAgo = new Date();
@@ -57,7 +61,7 @@ exports.getDashboardStats = async (req, res, next) => {
     const dailyAgg = await Order.aggregate([
       { $match: { restaurantId: restId, createdAt: { $gte: sevenDaysAgo, $lte: todayEnd } } },
       { $group: { 
-          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, 
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: tz } },
           revenue: { $sum: "$total" },
           orders: { $sum: 1 }
         } 

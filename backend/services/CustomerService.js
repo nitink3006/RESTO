@@ -38,7 +38,9 @@ class CustomerService {
    * Fetch recent orders for a given customer and restaurant.
    */
   static async getCustomerOrders(customerId, restaurantId, limit = 10) {
-    const orders = await Order.find({ customerId, restaurantId })
+    const query = { customerId };
+    if (restaurantId) query.restaurantId = restaurantId;
+    const orders = await Order.find(query)
       .sort('-createdAt')
       .limit(limit);
     return orders;

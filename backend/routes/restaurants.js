@@ -11,7 +11,7 @@ router.get('/my/restaurant', protect, getMyRestaurant);
 router.get('/slug/:slug', getRestaurantBySlug);
 router.get('/:id/public-branches', getPublicBranches);
 router.post('/seed-demo', protect, authorize('superadmin'), seedDemo);
-router.get('/:id', getRestaurant);
+router.get('/:id', protect, getRestaurant);
 router.put('/:id', protect, authorize('owner', 'superadmin', 'manager'), validateRequest(updateRestaurantSchema), updateRestaurant);
 router.post('/:id/qr', protect, authorize('owner', 'superadmin', 'manager'), regenerateQR);
 router.post('/:id/branches', protect, authorize('owner', 'superadmin'), validateRequest(createRestaurantSchema), createBranch);

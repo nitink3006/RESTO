@@ -8,13 +8,28 @@ const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const errorHandler = require('./middleware/errorHandler');
+const mongoose = require('mongoose');
+
+const isProduction = process.env.NODE_ENV === 'production';
+if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+  throw new Error('JWT_SECRET must be configured with at least 32 characters in production');
+}
+if (isProduction && !process.env.MONGODB_URI) {
+  throw new Error('MONGODB_URI must be configured in production');
+}
+if (isProduction && !isCloudinaryConfigured) {
+  throw new Error('Cloudinary storage credentials must be configured in production');
+}
+if (!['test', 'live'].includes(process.env.RAZORPAY_MODE || 'test')) {
+  throw new Error('RAZORPAY_MODE must be either test or live');
+}
 
 const connectDB = require('./config/db');
 const seedDemoData = require('./utils/seedDemo');
 const { initCronJobs } = require('./jobs/cronJobs');
+const { isCloudinaryConfigured } = require('./services/storageService');
 
-// Initialize background jobs
-initCronJobs();
+let isDatabaseReady = false;
 
 
 const envAllowedOrigins = process.env.ALLOWED_ORIGINS
@@ -23,9 +38,13 @@ const envAllowedOrigins = process.env.ALLOWED_ORIGINS
 
 const allowedOrigins = [
   process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/$/, '') : null,
-  'http://localhost:5173',
-  'http://localhost:3000',
-  'http://localhost:5174',
+  ...(isProduction ? [] : [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'http://localhost:5174',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3000'
+  ]),
   ...envAllowedOrigins
 ].filter(Boolean);
 
@@ -34,18 +53,15 @@ const isOriginAllowed = (origin) => {
   const cleanOrigin = origin.replace(/\/$/, '');
   if (allowedOrigins.includes(cleanOrigin)) return true;
 
-  try {
-    const hostname = new URL(origin).hostname;
-    if (
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      hostname.endsWith('.vercel.app') ||
-      hostname.endsWith('.onrender.com')
-    ) {
-      return true;
+  if (process.env.NODE_ENV !== 'production') {
+    try {
+      const hostname = new URL(origin).hostname;
+      if (hostname === 'localhost' || hostname === '127.0.0.1') {
+        return true;
+      }
+    } catch (e) {
+      // invalid URL string
     }
-  } catch (e) {
-    // invalid URL string
   }
   return false;
 };
@@ -72,20 +88,23 @@ const io = new Server(server, {
 
 // Connect Database & Seed Demo Data
 connectDB().then(async () => {
-  await seedDemoData().catch(err => console.log('Seed skipped:', err.message));
+  isDatabaseReady = true;
+  initCronJobs();
+  if (process.env.ENABLE_DEMO_SEED === 'true' && !isProduction) {
+    await seedDemoData().catch(err => console.log('Seed skipped:', err.message));
+  }
   
-  // Initialize the demo restaurant with the specific requested slug
-  try {
-    const Restaurant = require('./models/Restaurant');
-    const demoResto = await Restaurant.findOne({ name: 'The Spice Kitchen' });
-    if (demoResto) {
-       demoResto.slug = 'the-spice-kitchen';
-       await demoResto.save();
+  if (process.env.ENABLE_DEMO_SEED === 'true' && !isProduction) {
+    try {
+      const Restaurant = require('./models/Restaurant');
+      const demoResto = await Restaurant.findOne({ name: 'The Spice Kitchen' });
+      if (demoResto) {
+        demoResto.slug = 'the-spice-kitchen';
+        await demoResto.save();
+      }
+    } catch (e) {
+      console.error('Startup tasks failed:', e.message);
     }
-    
-
-  } catch (e) {
-    console.error('Startup tasks failed:', e.message);
   }
 });
 
@@ -100,10 +119,26 @@ const mongoSanitize = require('express-mongo-sanitize');
 app.use(mongoSanitize());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-const csrf = require('csurf');
+const crypto = require('crypto');
+
 if (process.env.NODE_ENV === 'production' && process.env.DISABLE_CSRF === 'true') {
   console.warn('⚠️ WARNING: DISABLE_CSRF=true is strictly IGNORED in production mode for security.');
 }
+
+const generateCsrfToken = (req, res) => {
+  let secret = req.cookies._csrfSecret;
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!secret) {
+    secret = crypto.randomBytes(32).toString('hex');
+    res.cookie('_csrfSecret', secret, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      maxAge: 24 * 60 * 60 * 1000
+    });
+  }
+  return crypto.createHmac('sha256', process.env.JWT_SECRET || 'resto_csrf_secret').update(secret).digest('hex');
+};
 
 const csrfProtection = (req, res, next) => {
   const isProd = process.env.NODE_ENV === 'production';
@@ -111,13 +146,35 @@ const csrfProtection = (req, res, next) => {
     req.csrfToken = () => 'dev-csrf-token-bypass';
     return next();
   }
-  return csrf({ 
-    cookie: { 
-      httpOnly: true, 
-      secure: isProd, 
-      sameSite: isProd ? 'none' : 'lax'
-    } 
-  })(req, res, next);
+
+  req.csrfToken = () => generateCsrfToken(req, res);
+
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return next();
+  }
+
+  if (req.path.startsWith('/api/webhooks')) {
+    return next();
+  }
+
+  const secret = req.cookies._csrfSecret;
+  const headerToken = req.headers['x-csrf-token'] || req.headers['x-xsrf-token'];
+
+  if (!secret || !headerToken) {
+    return res.status(403).json({ success: false, code: 'EBADCSRFTOKEN', message: 'Invalid or missing CSRF token' });
+  }
+
+  const expectedToken = crypto.createHmac('sha256', process.env.JWT_SECRET || 'resto_csrf_secret').update(secret).digest('hex');
+
+  try {
+    if (headerToken.length !== expectedToken.length || !crypto.timingSafeEqual(Buffer.from(headerToken), Buffer.from(expectedToken))) {
+      return res.status(403).json({ success: false, code: 'EBADCSRFTOKEN', message: 'Invalid CSRF token' });
+    }
+  } catch (err) {
+    return res.status(403).json({ success: false, code: 'EBADCSRFTOKEN', message: 'Invalid CSRF token' });
+  }
+
+  next();
 };
 
 const handleCsrfToken = (req, res) => {
@@ -185,7 +242,12 @@ app.get('/api/debug', protect, authorize('superadmin'), async (req, res) => {
 
 
 // Health check
-app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date() }));
+app.get('/api/health', (req, res) => {
+  if (!isDatabaseReady || mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ status: 'unavailable', database: 'disconnected', payment: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET), paymentMode: process.env.RAZORPAY_MODE || 'test', timestamp: new Date() });
+  }
+  res.json({ status: 'ok', database: 'connected', payment: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET), paymentMode: process.env.RAZORPAY_MODE || 'test', timestamp: new Date() });
+});
 
 // Socket.IO
 const cookie = require('cookie');

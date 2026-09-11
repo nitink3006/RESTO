@@ -3,7 +3,14 @@ const { z } = require('zod');
 const occupyTableSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50, 'Name cannot exceed 50 characters').optional(),
-    phone: z.string().trim().regex(/^\+?[\d\s-]{7,15}$/, 'Invalid phone number format').optional()
+    phone: z.string().trim().regex(/^(\+91)?[6-9]\d{9}$|^\+?[1-9]\d{6,14}$/, 'Invalid phone number format. Please provide a valid 10-digit mobile number').optional()
+  })
+});
+
+const publicOccupyTableSchema = z.object({
+  body: z.object({
+    name: z.string({ required_error: 'Name is required to occupy table' }).trim().min(2, 'Name must be at least 2 characters').max(50, 'Name cannot exceed 50 characters'),
+    phone: z.string({ required_error: 'Phone number is required to occupy table' }).trim().regex(/^(\+91)?[6-9]\d{9}$|^\+?[1-9]\d{6,14}$/, 'Invalid phone number format. Please provide a valid 10-digit mobile number')
   })
 });
 
@@ -31,6 +38,7 @@ const updateTableSchema = z.object({
 
 module.exports = {
   occupyTableSchema,
+  publicOccupyTableSchema,
   createTableSchema,
   updateTableSchema
 };
