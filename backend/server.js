@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 const errorHandler = require('./middleware/errorHandler');
 const mongoose = require('mongoose');
+const { isCloudinaryConfigured } = require('./services/storageService');
 
 const isProduction = process.env.NODE_ENV === 'production';
 if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
@@ -27,7 +28,6 @@ if (!['test', 'live'].includes(process.env.RAZORPAY_MODE || 'test')) {
 const connectDB = require('./config/db');
 const seedDemoData = require('./utils/seedDemo');
 const { initCronJobs } = require('./jobs/cronJobs');
-const { isCloudinaryConfigured } = require('./services/storageService');
 
 let isDatabaseReady = false;
 
