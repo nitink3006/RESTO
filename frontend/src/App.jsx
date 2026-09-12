@@ -6,6 +6,7 @@ import { SocketProvider } from './context/SocketContext';
 import DashboardLayout from './layouts/DashboardLayout';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
 import MenuManagement from './pages/MenuManagement';
 import TableManagement from './pages/TableManagement';
@@ -70,6 +71,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <RoleBasedRedirect user={user} /> : <Login />} />
       <Route path="/register" element={user ? <RoleBasedRedirect user={user} /> : <Register />} />
+      <Route path="/" element={user ? <RoleBasedRedirect user={user} /> : <Landing />} />
       <Route path="/menu/:slug" element={<CustomerMenu />} />
       <Route path="/setup" element={<ProtectedRoute><SetupRestaurant /></ProtectedRoute>} />
       <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
