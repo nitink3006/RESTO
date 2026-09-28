@@ -7,8 +7,8 @@ const connectDB = async () => {
     
     console.log('🔄 Connecting to MongoDB...');
     await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 15000,
+      connectTimeoutMS: 15000,
     });
     console.log(`✅ MongoDB Connected: ${mongoose.connection.host}`);
   } catch (error) {
@@ -21,3 +21,4 @@ const connectDB = async () => {
 };
 
 module.exports = connectDB;
+
