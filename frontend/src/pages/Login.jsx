@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { Eye, EyeOff, Sun, Moon, ArrowRight } from 'lucide-react';
 
 const SHOW_DEMO_ACCOUNTS =
-  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true';
+  import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
 
 export default function Login() {
   const [email, setEmail] = useState('');
