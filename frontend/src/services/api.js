@@ -34,6 +34,12 @@ const refreshCsrfToken = async () => {
   return null;
 };
 
+let sessionExpiredNotified = false;
+
+export const resetSessionExpiredGuard = () => {
+  sessionExpiredNotified = false;
+};
+
 const fetchWithAuth = async (url, options = {}) => {
   try {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -90,17 +96,25 @@ const fetchWithAuth = async (url, options = {}) => {
     }
 
     if (response.status === 401) {
-      if (!url.includes('/auth/me')) {
-        toast.error('Session expired. Please log in again.');
+      const path = typeof window !== 'undefined' ? window.location.pathname : '';
+      const isPublicAuthPage = path === '/login' || path === '/register' || path.startsWith('/menu/');
+      const isAuthEndpoint = url.includes('/auth/me') || url.includes('/auth/login') || url.includes('/auth/logout');
+
+      if (!isAuthEndpoint && !isPublicAuthPage && !sessionExpiredNotified) {
+        sessionExpiredNotified = true;
+        toast.error('Session expired. Please log in again.', { id: 'session-expired', duration: 3500 });
         window.dispatchEvent(new Event('auth-expired'));
       }
+      const unauthData = await response.json().catch(() => ({}));
+      return { success: false, status: 401, message: unauthData?.message || 'Unauthorized' };
     } else if (response.status === 403 && !window.location.pathname.includes('/menu')) {
-      toast.error('Not Authorized: You do not have permission to perform this action.');
+      toast.error('Not Authorized: You do not have permission to perform this action.', { id: 'auth-forbidden' });
     }
 
     const data = await response.json().catch(() => ({}));
-    if (data && data.success === false && data.message && response.status >= 400 && response.status !== 401 && response.status !== 403) {
-      toast.error(data.message);
+    const suppressToast = Boolean(options.suppressErrorToast);
+    if (!suppressToast && data && data.success === false && data.message && response.status >= 400 && response.status !== 401 && response.status !== 403) {
+      toast.error(data.message, { id: `api-err-${data.message}` });
     }
 
     return data;
@@ -115,12 +129,15 @@ export const api = {
   // Auth
   login: (data) => fetchWithAuth(`${API}/auth/login`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   register: (data) => fetchWithAuth(`${API}/auth/register`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
+  forgotPassword: (email) => fetchWithAuth(`${API}/auth/forgot-password`, { method: 'POST', headers: getHeaders(), body: JSON.stringify({ email }) }),
+  resetPassword: (token, password) => fetchWithAuth(`${API}/auth/reset-password/${token}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify({ password }) }),
+  changePassword: (data) => fetchWithAuth(`${API}/auth/change-password`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }),
   getMe: () => fetchWithAuth(`${API}/auth/me`, { headers: getHeaders() }),
   logout: () => fetchWithAuth(`${API}/auth/logout`, { method: 'POST', headers: getHeaders() }),
 
   // Restaurant
   createRestaurant: (data) => fetchWithAuth(`${API}/restaurants`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
-  getMyRestaurant: () => fetchWithAuth(`${API}/restaurants/my/restaurant`, { headers: getHeaders() }),
+  getMyRestaurant: () => fetchWithAuth(`${API}/restaurants/my/restaurant`, { headers: getHeaders(), suppressErrorToast: true }),
   getRestaurantBySlug: (slug) => fetchWithAuth(`${API}/restaurants/slug/${slug}`),
   updateRestaurant: (id, data) => fetchWithAuth(`${API}/restaurants/${id}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }),
   regenerateQR: (id) => fetchWithAuth(`${API}/restaurants/${id}/qr`, { method: 'POST', headers: getHeaders() }),
@@ -156,8 +173,8 @@ export const api = {
   createTable: (rid, data) => fetchWithAuth(`${API}/tables/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   updateTable: (id, data) => fetchWithAuth(`${API}/tables/${id}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }),
   updateTableStatus: (id, data) => fetchWithAuth(`${API}/tables/${id}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
-  occupyTable: (id, data) => fetchWithAuth(`${API}/tables/${id}/occupy`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }),
-  occupyTablePublic: (id, data) => fetch(`${API}/tables/public/${id}/occupy`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).then(res => res.json()),
+  occupyTable: (id, data) => fetchWithAuth(`${API}/tables/${id}/occupy`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data || {}) }),
+  occupyTablePublic: (id, data) => fetchWithAuth(`${API}/tables/public/${id}/occupy`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data || {}) }),
   deleteTable: (id) => fetchWithAuth(`${API}/tables/${id}`, { method: 'DELETE', headers: getHeaders() }),
 
   // Orders
@@ -170,8 +187,9 @@ export const api = {
   updateItemStatus: (orderId, itemId, data) => fetchWithAuth(`${API}/orders/${orderId}/items/${itemId}/status`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
   updatePayment: (id, data) => fetchWithAuth(`${API}/orders/${id}/payment`, { method: 'PATCH', headers: getHeaders(), body: JSON.stringify(data) }),
   createOnlinePayment: (id) => fetchWithAuth(`${API}/orders/${id}/payment/order`, { method: 'POST', headers: getHeaders() }),
+  requestPaymentMethod: (id, paymentMethod) => fetchWithAuth(`${API}/orders/${id}/payment/request`, { method: 'POST', headers: getHeaders(), body: JSON.stringify({ paymentMethod }) }),
   verifyOnlinePayment: (id, data) => fetchWithAuth(`${API}/orders/${id}/payment/verify`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
-  submitReview: (id, data) => fetchWithAuth(`${API}/orders/${id}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  submitReview: (id, data) => fetchWithAuth(`${API}/orders/${id}/review`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
 
   // Plans
   getPlans: () => fetchWithAuth(`${API}/plans`, { headers: getHeaders() }),
@@ -221,7 +239,7 @@ export const api = {
   createCoupon: (rid, data) => fetchWithAuth(`${API}/coupons/${rid}`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(data) }),
   updateCoupon: (id, data) => fetchWithAuth(`${API}/coupons/${id}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(data) }),
   deleteCoupon: (id) => fetchWithAuth(`${API}/coupons/${id}`, { method: 'DELETE', headers: getHeaders() }),
-  validateCoupon: (rid, code, orderTotal) => fetchWithAuth(`${API}/coupons/${rid}/validate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, orderTotal }) }),
+  validateCoupon: (rid, code, orderTotal) => fetchWithAuth(`${API}/coupons/${rid}/validate`, { method: 'POST', headers: getHeaders(), body: JSON.stringify({ code, orderTotal }) }),
 
   // Notifications
   getNotifications: (rid) => fetchWithAuth(`${API}/notifications/${rid}`, { headers: getHeaders() }),

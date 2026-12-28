@@ -12,8 +12,31 @@ exports.createRestaurant = async (req, res, next) => {
     if (existing && req.user.role !== 'superadmin') {
       return res.status(400).json({ success: false, message: 'You already have a restaurant. Upgrade to Enterprise for multi-outlet.' });
     }
-    const { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings } = req.body;
-    const restaurantData = { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings, ownerId: req.user._id };
+    const { name, slug, description, logo, coverImage, cuisine, address, contact, gstNumber, fssaiNumber, operatingHours, settings, subscription } = req.body;
+
+    // Auto-generate a unique slug when omitted during onboarding
+    const slugify = require('slugify');
+    let finalSlug = slug || slugify(name, { lower: true, strict: true }) || `outlet-${Date.now()}`;
+    const slugConflict = await Restaurant.findOne({ slug: finalSlug });
+    if (slugConflict) {
+      finalSlug = `${finalSlug}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    // Save selected onboarding plan (paid plans start with a 14-day trial window)
+    const allowedPlans = ['basic', 'pro', 'enterprise'];
+    const selectedPlan = allowedPlans.includes(subscription?.plan) ? subscription.plan : 'basic';
+    const subData = {
+      plan: selectedPlan,
+      isActive: true,
+      ...(selectedPlan !== 'basic' ? { expiresAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) } : {})
+    };
+
+    const restaurantData = {
+      name, slug: finalSlug, description, logo, coverImage, cuisine, address,
+      contact, gstNumber, fssaiNumber, operatingHours, settings,
+      subscription: subData,
+      ownerId: req.user._id
+    };
     Object.keys(restaurantData).forEach(key => restaurantData[key] === undefined && delete restaurantData[key]);
     
     const restaurant = await Restaurant.create(restaurantData);

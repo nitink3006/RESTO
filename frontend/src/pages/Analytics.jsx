@@ -1,15 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useBranch } from '../context/BranchContext';
 import { api } from '../services/api';
 import toast from 'react-hot-toast';
 import { HiOutlineTrendingUp, HiOutlineShoppingCart, HiOutlineCurrencyRupee, HiOutlineChartBar, HiOutlineFire } from 'react-icons/hi';
+import { Download } from 'lucide-react';
 import Dropdown from '../components/Dropdown';
+import PageLoader from '../components/PageLoader';
 
 export default function Analytics() {
-  const { restaurant } = useAuth();
+  const { activeBranch } = useBranch();
+  const { restaurant: authRestaurant } = useAuth();
+  const restaurant = activeBranch || authRestaurant;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  
   const [dateFilter, setDateFilter] = useState('week');
   const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
 
@@ -23,93 +27,55 @@ export default function Analytics() {
   const loadAnalytics = async () => {
     setLoading(true);
     let params = '';
-    
     if (dateFilter !== 'all') {
       const now = new Date();
       let start, end = new Date(now);
-      
-      if (dateFilter === 'today') {
-        start = new Date(now);
-      } else if (dateFilter === 'week') {
-        start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      } else if (dateFilter === 'month') {
-        start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      } else if (dateFilter === 'year') {
-        start = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
-      } else if (dateFilter === 'custom') {
-        start = new Date(customDateRange.start);
-        end = new Date(customDateRange.end);
-      }
-      
-      if (start && end) {
-        params = `?startDate=${start.toISOString()}&endDate=${end.toISOString()}`;
-      }
+      if (dateFilter === 'today') start = new Date(now);
+      else if (dateFilter === 'week') start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      else if (dateFilter === 'month') start = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      else if (dateFilter === 'year') start = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
+      else if (dateFilter === 'custom') { start = new Date(customDateRange.start); end = new Date(customDateRange.end); }
+      if (start && end) params = `?startDate=${start.toISOString()}&endDate=${end.toISOString()}`;
     }
-
     const res = await api.getAnalytics(restaurant._id, params);
     if (res.success) setData(res.data);
     else toast.error('Failed to load analytics');
     setLoading(false);
   };
 
-  if (loading) return <div className="flex-center" style={{ padding: 80 }}><div className="resto-loader"></div></div>;
+  if (loading) return <PageLoader sublabel="Loading analytics report..." />;
   if (!data) return null;
 
   const { summary, revenueByDay, topItems, statusBreakdown, paymentBreakdown, popularHours = [], typeBreakdown = {} } = data;
   const maxRevenue = Math.max(...revenueByDay.map(d => d.revenue), 1);
-  const maxQty = Math.max(...(topItems.map(i => i.qty)), 1);
-
+  const maxQty = Math.max(...topItems.map(i => i.qty), 1);
   const totalStatusCount = Object.values(statusBreakdown).reduce((a, b) => a + b, 0);
 
   const statusConfig = {
-    completed: { color: '#00b894', label: 'Completed' },
-    pending: { color: '#fdcb6e', label: 'Pending' },
-    preparing: { color: '#0984e3', label: 'Preparing' },
-    ready: { color: '#6c5ce7', label: 'Ready' },
-    served: { color: '#a29bfe', label: 'Served' },
-    cancelled: { color: '#d63031', label: 'Cancelled' },
+    completed: { color: 'var(--success)', label: 'Completed' },
+    pending: { color: 'var(--warning)', label: 'Pending' },
+    preparing: { color: 'var(--info)', label: 'Preparing' },
+    ready: { color: 'var(--secondary)', label: 'Ready' },
+    served: { color: '#0ea5e9', label: 'Served' },
+    cancelled: { color: 'var(--danger)', label: 'Cancelled' },
   };
 
   const downloadReport = () => {
     let csv = `RESTAURANT ANALYTICS REPORT - ${restaurant?.name}\n\n`;
-    
-    csv += `SUMMARY\n`;
-    csv += `Total Revenue,Rs ${summary.totalRevenue.toFixed(2)}\n`;
-    csv += `Total Orders,${summary.totalOrders}\n`;
-    csv += `Completed Orders,${summary.completedOrders}\n`;
-    csv += `Avg Order Value,Rs ${summary.avgOrderValue.toFixed(2)}\n\n`;
-
-    csv += `REVENUE BY DAY (Last 7 Days)\n`;
-    csv += `Date,Revenue,Orders\n`;
-    revenueByDay.forEach(d => {
-      csv += `${d.date},Rs ${d.revenue.toFixed(2)},${d.count}\n`;
-    });
-    csv += `\n`;
-
-    csv += `TOP SELLING ITEMS\n`;
-    csv += `Item Name,Quantity Sold,Revenue Generated\n`;
-    topItems.forEach(i => {
-      csv += `"${i.name}",${i.qty},Rs ${i.revenue.toFixed(2)}\n`;
-    });
-    csv += `\n`;
-
-    csv += `ORDER TYPES\n`;
-    csv += `Type,Count\n`;
+    csv += `SUMMARY\nTotal Revenue,Rs ${summary.totalRevenue.toFixed(2)}\nTotal Orders,${summary.totalOrders}\nCompleted Orders,${summary.completedOrders}\nAvg Order Value,Rs ${summary.avgOrderValue.toFixed(2)}\n\n`;
+    csv += `REVENUE BY DAY (Last 7 Days)\nDate,Revenue,Orders\n`;
+    revenueByDay.forEach(d => { csv += `${d.date},Rs ${d.revenue.toFixed(2)},${d.count}\n`; });
+    csv += `\nTOP SELLING ITEMS\nItem Name,Quantity Sold,Revenue Generated\n`;
+    topItems.forEach(i => { csv += `"${i.name}",${i.qty},Rs ${i.revenue.toFixed(2)}\n`; });
+    csv += `\nORDER TYPES\nType,Count\n`;
     Object.entries(typeBreakdown).forEach(([k, v]) => csv += `${k},${v}\n`);
-    csv += `\n`;
-
-    csv += `PAYMENT METHODS\n`;
-    csv += `Method,Count\n`;
+    csv += `\nPAYMENT METHODS\nMethod,Count\n`;
     Object.entries(paymentBreakdown).forEach(([k, v]) => csv += `${k},${v}\n`);
-    csv += `\n`;
-    
-    csv += `POPULAR HOURS\n`;
-    csv += `Hour,Order Count\n`;
+    csv += `\nPOPULAR HOURS\nHour,Order Count\n`;
     popularHours.forEach(h => {
       const displayHour = h.hour === 0 ? '12 AM' : h.hour < 12 ? `${h.hour} AM` : h.hour === 12 ? '12 PM' : `${h.hour - 12} PM`;
       csv += `${displayHour},${h.count}\n`;
     });
-
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -117,121 +83,142 @@ export default function Analytics() {
     a.download = `Analytics_${restaurant?.name.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('Analytics report downloaded successfully!');
+    toast.success('Analytics report downloaded!');
   };
 
   return (
     <div className="animate-fadeIn">
-      <div className="flex-between" style={{ marginBottom: 28, flexWrap: 'wrap', gap: 16 }}>
+      <div className="page-header">
         <div>
           <h1 className="page-title">Analytics</h1>
-          <p className="page-subtitle">Business insights for {restaurant?.name}</p>
+          <p className="page-subtitle">Revenue trends, peak hours, and performance for {restaurant?.name}.</p>
         </div>
-        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <Dropdown
-              value={dateFilter}
-              onChange={setDateFilter}
-              options={[
-                { value: 'today', label: 'Today' },
-                { value: 'week', label: 'Last 7 Days' },
-                { value: 'month', label: 'Last 30 Days' },
-                { value: 'year', label: 'Last 365 Days' },
-                { value: 'all', label: 'All Time' },
-                { value: 'custom', label: 'Custom Range' }
-              ]}
-              style={{ width: 140, height: 38 }}
-            />
-            {dateFilter === 'custom' && (
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="date" className="input" style={{ width: 130 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
-                <span style={{ color: 'var(--text-muted)' }}>to</span>
-                <input type="date" className="input" style={{ width: 130 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
-              </div>
-            )}
-          </div>
-          <button className="btn btn-primary" onClick={downloadReport} style={{ background: '#00b894', color: '#fff', border: 'none' }}>
-            ⬇️ Download Report (CSV)
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Dropdown
+            value={dateFilter}
+            onChange={setDateFilter}
+            options={[
+              { value: 'today', label: 'Today' },
+              { value: 'week', label: 'Last 7 Days' },
+              { value: 'month', label: 'Last 30 Days' },
+              { value: 'year', label: 'Last 365 Days' },
+              { value: 'all', label: 'All Time' },
+              { value: 'custom', label: 'Custom Range' }
+            ]}
+            style={{ width: 145 }}
+          />
+          {dateFilter === 'custom' && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="date" className="input" style={{ width: 138 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
+              <input type="date" className="input" style={{ width: 138 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+            </div>
+          )}
+          <button className="btn btn-primary" onClick={downloadReport}>
+            <Download size={15} /> Export CSV
           </button>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 28 }}>
+      <div className="grid-4" style={{ marginBottom: 20 }}>
         {[
-          { label: 'Total Revenue', value: `₹${summary.totalRevenue.toFixed(0)}`, icon: <HiOutlineCurrencyRupee />, color: '#00b894', bg: 'rgba(0,184,148,0.1)' },
-          { label: 'Total Orders', value: summary.totalOrders, icon: <HiOutlineShoppingCart />, color: '#6c5ce7', bg: 'rgba(108,92,231,0.1)' },
-          { label: 'Completed Orders', value: summary.completedOrders, icon: <HiOutlineTrendingUp />, color: '#0984e3', bg: 'rgba(9,132,227,0.1)' },
-          { label: 'Avg Order Value', value: `₹${summary.avgOrderValue.toFixed(0)}`, icon: <HiOutlineChartBar />, color: '#fdcb6e', bg: 'rgba(253,203,110,0.1)' },
+          { label: 'Total Revenue', value: `₹${summary.totalRevenue.toFixed(0)}`, icon: <HiOutlineCurrencyRupee size={20} />, color: 'var(--success)', bg: 'var(--success-bg)' },
+          { label: 'Total Orders', value: summary.totalOrders, icon: <HiOutlineShoppingCart size={20} />, color: 'var(--secondary)', bg: 'var(--secondary-bg)' },
+          { label: 'Completed Orders', value: summary.completedOrders, icon: <HiOutlineTrendingUp size={20} />, color: 'var(--info)', bg: 'var(--info-bg)' },
+          { label: 'Avg Order Value', value: `₹${summary.avgOrderValue.toFixed(0)}`, icon: <HiOutlineChartBar size={20} />, color: 'var(--warning)', bg: 'var(--warning-bg)' },
         ].map((k, i) => (
-          <div key={i} className="glass-card" style={{ padding: 24, display: 'flex', gap: 16, alignItems: 'center' }}>
-            <div style={{ width: 48, height: 48, borderRadius: 12, background: k.bg, color: k.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.5rem', flexShrink: 0 }}>{k.icon}</div>
-            <div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, color: k.color }}>{k.value}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2 }}>{k.label}</div>
+          <div key={i} className="stat-card">
+            <div className="stat-header">
+              <span className="stat-label">{k.label}</span>
+              <div className="stat-icon" style={{ background: k.bg, color: k.color }}>{k.icon}</div>
             </div>
+            <div className="stat-value">{k.value}</div>
           </div>
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
-
-        {/* Revenue Chart (last 7 days) */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Revenue — Last 7 Days</h3>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 180 }}>
-            {revenueByDay.map((d, i) => {
-              const pct = maxRevenue > 0 ? (d.revenue / maxRevenue) * 100 : 0;
-              return (
-                <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <div style={{ fontSize: '0.65rem', color: 'var(--accent)', fontWeight: 700 }}>
-                    {d.revenue > 0 ? `₹${d.revenue.toFixed(0)}` : ''}
+      {/* Charts */}
+      <div className="grid-2" style={{ marginBottom: 20 }}>
+        <div className="glass-card">
+          <div className="card-header">
+            <h3 className="section-title">Revenue Trend</h3>
+            <span className="badge badge-neutral">Daily</span>
+          </div>
+          <div className="card-body">
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 190 }}>
+              {revenueByDay.map((d, i) => {
+                const isPeak = d.revenue > 0 && d.revenue === maxRevenue;
+                const pct = d.revenue > 0 ? Math.max((d.revenue / maxRevenue) * 100, 6) : 3;
+                return (
+                  <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                    <span className="tabular" style={{ fontSize: '0.66rem', color: isPeak ? 'var(--gold-text)' : (d.revenue > 0 ? 'var(--text-secondary)' : 'var(--text-muted)'), fontWeight: isPeak ? 700 : 600 }}>
+                      {d.revenue > 0 ? `₹${d.revenue >= 1000 ? (d.revenue / 1000).toFixed(1) + 'k' : d.revenue.toFixed(0)}` : '—'}
+                    </span>
+                    <div
+                      title={`₹${d.revenue.toFixed(2)}${isPeak ? ' (Peak)' : ''}`}
+                      style={{
+                        width: '100%', maxWidth: 38, height: `${pct}%`,
+                        background: isPeak ? 'var(--gold)' : (d.revenue > 0 ? 'var(--ink-solid)' : 'var(--bg-tertiary)'),
+                        borderRadius: '5px 5px 2px 2px', transition: 'height 0.45s ease'
+                      }}
+                    />
+                    <span style={{ fontSize: '0.66rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, textAlign: 'center' }}>{d.date}</span>
                   </div>
-                  <div style={{ width: '100%', height: `${Math.max(pct, 4)}%`, background: d.revenue > 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated)', borderRadius: 6, transition: 'height 0.5s ease', minHeight: 4 }} title={`₹${d.revenue.toFixed(2)}`} />
-                  <div style={{ fontSize: '0.6rem', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>{d.date}</div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Popular Hours */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Peak Traffic Hours</h3>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 180 }}>
-            {popularHours.filter(h => h.hour >= 8 && h.hour <= 23).map((h, i) => {
-              const maxCount = Math.max(...popularHours.map(x => x.count), 1);
-              const pct = maxCount > 0 ? (h.count / maxCount) * 100 : 0;
-              const displayHour = h.hour === 12 ? '12p' : h.hour > 12 ? `${h.hour - 12}p` : `${h.hour}a`;
-              return (
-                <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                  <div style={{ fontSize: '0.6rem', color: 'var(--text-secondary)', fontWeight: 600 }}>{h.count > 0 ? h.count : ''}</div>
-                  <div style={{ width: '100%', height: `${Math.max(pct, 4)}%`, background: h.count > 0 ? '#ff6b35' : 'var(--bg-elevated)', borderRadius: '4px 4px 0 0', transition: 'height 0.5s ease', minHeight: 4 }} title={`${h.count} orders at ${displayHour}`} />
-                  <div style={{ fontSize: '0.55rem', color: 'var(--text-muted)', textAlign: 'center', writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{displayHour}</div>
-                </div>
-              );
-            })}
+        <div className="glass-card">
+          <div className="card-header">
+            <h3 className="section-title">Peak Traffic Hours</h3>
+            <span className="badge badge-neutral">8 AM – 11 PM</span>
+          </div>
+          <div className="card-body">
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, height: 190 }}>
+              {popularHours.filter(h => h.hour >= 8 && h.hour <= 23).map((h, i) => {
+                const maxCount = Math.max(...popularHours.map(x => x.count), 1);
+                const isPeak = h.count > 0 && h.count === maxCount;
+                const pct = h.count > 0 ? Math.max((h.count / maxCount) * 100, 6) : 3;
+                const displayHour = h.hour === 12 ? '12p' : h.hour > 12 ? `${h.hour - 12}p` : `${h.hour}a`;
+                return (
+                  <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                    <span className="tabular" style={{ fontSize: '0.6rem', color: isPeak ? 'var(--gold-text)' : 'var(--text-muted)', fontWeight: isPeak ? 700 : 600 }}>{h.count > 0 ? h.count : ''}</span>
+                    <div
+                      title={`${h.count} orders at ${displayHour}${isPeak ? ' (Peak)' : ''}`}
+                      style={{
+                        width: '100%', height: `${pct}%`,
+                        background: isPeak ? 'var(--gold)' : (h.count > 0 ? 'var(--accent)' : 'var(--bg-tertiary)'),
+                        borderRadius: '4px 4px 2px 2px', transition: 'height 0.45s ease'
+                      }}
+                    />
+                    <span style={{ fontSize: '0.6rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400 }}>{displayHour}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20, marginBottom: 20 }}>
-        {/* Order Status Breakdown */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Order Status</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Breakdowns Row */}
+      <div className="grid-3" style={{ marginBottom: 20 }}>
+        <div className="glass-card">
+          <div className="card-header"><h3 className="section-title">Order Status</h3></div>
+          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {Object.entries(statusBreakdown).map(([status, count]) => {
-              const cfg = statusConfig[status] || { color: '#999', label: status };
+              const cfg = statusConfig[status] || { color: 'var(--text-muted)', label: status };
               const pct = totalStatusCount > 0 ? (count / totalStatusCount) * 100 : 0;
               return (
                 <div key={status}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, fontSize: '0.8rem' }}>
-                    <span style={{ color: cfg.color, fontWeight: 600 }}>{cfg.label}</span>
-                    <span style={{ color: 'var(--text-secondary)' }}>{count} ({pct.toFixed(0)}%)</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: '0.82rem' }}>
+                    <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{cfg.label}</span>
+                    <span className="tabular" style={{ color: 'var(--text-muted)' }}>{count} ({pct.toFixed(0)}%)</span>
                   </div>
-                  <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4, overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${pct}%`, background: cfg.color, borderRadius: 4, transition: 'width 0.6s ease' }} />
+                  <div style={{ height: 7, background: 'var(--bg-tertiary)', borderRadius: 999, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${pct}%`, background: cfg.color, borderRadius: 999, transition: 'width 0.5s ease' }} />
                   </div>
                 </div>
               );
@@ -239,82 +226,93 @@ export default function Analytics() {
           </div>
         </div>
 
-        {/* Order Types */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Order Types</h3>
-          {Object.keys(typeBreakdown || {}).length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>No data</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {Object.entries(typeBreakdown).map(([type, count], i) => {
-                const total = Object.values(typeBreakdown).reduce((a, b) => a + b, 0);
-                const pct = (count / total) * 100;
-                const colors = ['#0984e3', '#fdcb6e', '#d63031'];
-                return (
-                  <div key={type}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{type}</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>{count} ({pct.toFixed(0)}%)</span>
+        <div className="glass-card">
+          <div className="card-header"><h3 className="section-title">Order Types</h3></div>
+          <div className="card-body">
+            {Object.keys(typeBreakdown).length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)', fontSize: '0.84rem' }}>No data</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {Object.entries(typeBreakdown).map(([type, count], i) => {
+                  const total = Object.values(typeBreakdown).reduce((a, b) => a + b, 0);
+                  const pct = (count / total) * 100;
+                  const colors = ['var(--accent)', 'var(--gold)', 'var(--info)'];
+                  return (
+                    <div key={type}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 5 }}>
+                        <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{type}</span>
+                        <span className="tabular" style={{ color: 'var(--text-muted)' }}>{count} ({pct.toFixed(0)}%)</span>
+                      </div>
+                      <div style={{ height: 7, background: 'var(--bg-tertiary)', borderRadius: 999 }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: colors[i % colors.length], borderRadius: 999 }} />
+                      </div>
                     </div>
-                    <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: colors[i % colors.length], borderRadius: 4, transition: 'width 0.6s ease' }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Payment Method Breakdown */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem' }}>Payment Methods</h3>
-          {Object.keys(paymentBreakdown).length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)', fontSize: '0.9rem' }}>No payment data yet</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {Object.entries(paymentBreakdown).map(([method, count], i) => {
-                const total = Object.values(paymentBreakdown).reduce((a, b) => a + b, 0);
-                const pct = (count / total) * 100;
-                const colors = ['#6c5ce7', '#00b894', '#0984e3', '#fdcb6e', '#e17055'];
-                return (
-                  <div key={method}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{method}</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>{count} orders ({pct.toFixed(0)}%)</span>
+        <div className="glass-card">
+          <div className="card-header"><h3 className="section-title">Payment Methods</h3></div>
+          <div className="card-body">
+            {Object.keys(paymentBreakdown).length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)', fontSize: '0.84rem' }}>No payment data yet</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {Object.entries(paymentBreakdown).map(([method, count], i) => {
+                  const total = Object.values(paymentBreakdown).reduce((a, b) => a + b, 0);
+                  const pct = (count / total) * 100;
+                  const colors = ['var(--accent)', 'var(--gold)', 'var(--info)', 'var(--success)', 'var(--secondary)'];
+                  return (
+                    <div key={method}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 5 }}>
+                        <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{method}</span>
+                        <span className="tabular" style={{ color: 'var(--text-muted)' }}>{count} ({pct.toFixed(0)}%)</span>
+                      </div>
+                      <div style={{ height: 7, background: 'var(--bg-tertiary)', borderRadius: 999 }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: colors[i % colors.length], borderRadius: 999 }} />
+                      </div>
                     </div>
-                    <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: colors[i % colors.length], borderRadius: 4, transition: 'width 0.6s ease' }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
-        {/* Top Selling Items */}
-        <div className="glass-card" style={{ padding: 24 }}>
-          <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <HiOutlineFire style={{ color: '#e17055' }} /> Top Selling Items
-          </h3>
+      {/* Top Selling Items */}
+      <div className="glass-card">
+        <div className="card-header">
+          <h3 className="section-title"><HiOutlineFire color="var(--accent)" size={18} /> Top Selling Dishes</h3>
+        </div>
+        <div className="card-body">
           {topItems.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)', fontSize: '0.9rem' }}>No sales data yet</div>
+            <div style={{ textAlign: 'center', padding: 28, color: 'var(--text-muted)', fontSize: '0.86rem' }}>No sales data yet</div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {topItems.map((item, i) => {
                 const pct = (item.qty / maxQty) * 100;
-                const medal = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'][i] || '';
                 return (
                   <div key={i}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600 }}>{medal} {item.name}</span>
-                      <span style={{ color: 'var(--text-secondary)' }}>{item.qty} sold · ₹{item.revenue.toFixed(0)}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.86rem', marginBottom: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="badge badge-neutral tabular" style={{ minWidth: 26, justifyContent: 'center' }}>#{i + 1}</span>
+                        <span style={{ fontWeight: 600 }}>{item.name}</span>
+                      </div>
+                      <span className="tabular" style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                        <strong>{item.qty}</strong> sold · ₹{item.revenue.toFixed(0)}
+                      </span>
                     </div>
-                    <div style={{ height: 8, background: 'var(--bg-elevated)', borderRadius: 4 }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: i === 0 ? 'var(--accent-gradient)' : 'var(--bg-elevated-2, #c0c0c0)', borderRadius: 4, transition: 'width 0.6s ease', opacity: 1 - i * 0.12 }} />
+                    <div style={{ height: 7, background: 'var(--bg-tertiary)', borderRadius: 999 }}>
+                      <div style={{
+                        height: '100%', width: `${pct}%`,
+                        background: i === 0 ? 'var(--gold)' : 'var(--accent)',
+                        opacity: i === 0 ? 1 : Math.max(0.42, 0.95 - i * 0.1),
+                        borderRadius: 999, transition: 'width 0.5s ease'
+                      }} />
                     </div>
                   </div>
                 );

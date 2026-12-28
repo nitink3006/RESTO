@@ -1,24 +1,37 @@
-import { useNavigate, NavLink, Outlet } from 'react-router-dom';
+import { useNavigate, useLocation, NavLink, Outlet } from 'react-router-dom';
 import { useAuth, BACKEND_URL } from '../context/AuthContext';
-import { useState, useEffect } from 'react';
-import { HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList, HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2, HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText, HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus, HiOutlineSpeakerphone } from 'react-icons/hi';
+import { useState, useEffect, useRef } from 'react';
+import {
+  HiOutlineViewGrid, HiOutlineBookOpen, HiOutlineViewBoards, HiOutlineClipboardList,
+  HiOutlineUsers, HiOutlineFire, HiOutlineCog, HiOutlineLogout, HiOutlineMenuAlt2,
+  HiOutlineX, HiOutlineBell, HiOutlineChartBar, HiOutlineArchive, HiOutlineDocumentText,
+  HiOutlineUserGroup, HiOutlineMoon, HiOutlineSun, HiOutlineChevronDown, HiOutlinePlus,
+  HiOutlineSpeakerphone, HiOutlineLocationMarker, HiOutlineOfficeBuilding, HiOutlineCheckCircle,
+  HiOutlineCheck
+} from 'react-icons/hi';
 import { useSocket } from '../context/SocketContext';
 import toast from 'react-hot-toast';
-
 import { api } from '../services/api';
 import { useBranch } from '../context/BranchContext';
-import { HiOutlineLocationMarker, HiOutlineOfficeBuilding, HiOutlineCheckCircle } from 'react-icons/hi';
+import CommandPalette from '../components/CommandPalette';
+import { Search, ExternalLink, QrCode } from 'lucide-react';
 
 export default function DashboardLayout() {
   const { user, restaurant, logout } = useAuth();
   const { activeBranch, branches, switchBranch } = useBranch();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showBranchDropdown, setShowBranchDropdown] = useState(false);
-  
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+  );
+
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches);
   });
@@ -33,7 +46,33 @@ export default function DashboardLayout() {
     }
   }, [isDarkMode]);
 
-  const { socket } = useSocket();
+  const { socket, isConnected } = useSocket();
+  const lastChimeRef = useRef(0);
+  const seenToastIdsRef = useRef(new Set());
+
+  const playChimeOnce = () => {
+    const now = Date.now();
+    if (now - lastChimeRef.current < 1000) return;
+    lastChimeRef.current = now;
+    try {
+      const audio = new Audio('https://actions.google.com/sounds/v1/alarms/dinner_bell_triangle.ogg');
+      audio.volume = 0.6;
+      audio.play().catch(() => {});
+    } catch {}
+  };
+
+  const showOnceToast = (id, message, type = 'default', options = {}) => {
+    if (!id || seenToastIdsRef.current.has(id)) return;
+    seenToastIdsRef.current.add(id);
+    if (seenToastIdsRef.current.size > 150) {
+      const oldest = seenToastIdsRef.current.values().next().value;
+      seenToastIdsRef.current.delete(oldest);
+    }
+    const toastOpts = { id, duration: 4000, ...options };
+    if (type === 'success') toast.success(message, toastOpts);
+    else if (type === 'error') toast.error(message, toastOpts);
+    else toast(message, toastOpts);
+  };
 
   const loadNotifications = async () => {
     if (user?.role === 'superadmin') return;
@@ -45,22 +84,70 @@ export default function DashboardLayout() {
     }
   };
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setClockText(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalShortcut = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette(prev => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, []);
+
+  const loadActiveOrderCount = async () => {
+    if (!activeBranch?._id || user?.role === 'superadmin') return;
+    try {
+      const res = user?.role === 'kitchen'
+        ? await api.getMyKitchenOrders(activeBranch._id)
+        : await api.getOrders(activeBranch._id);
+      if (res?.success && Array.isArray(res.data)) {
+        let list = res.data;
+        if (user?.role === 'waiter') {
+          list = list.filter(o =>
+            o.createdBy?._id === user._id ||
+            o.tableId?.assignedWaiter?._id === user._id ||
+            o.tableId?.assignedWaiter === user._id
+          );
+        }
+        const active = list.filter(o => !['completed', 'cancelled'].includes(o.status)).length;
+        setActiveOrderCount(active);
+      }
+    } catch {}
+  };
+
+  useEffect(() => { loadActiveOrderCount(); }, [activeBranch, user?.role]);
+
   useEffect(() => { loadNotifications(); }, [activeBranch]);
 
   useEffect(() => {
     if (activeBranch) {
-      if (activeBranch.settings?.themeColor) {
-        document.documentElement.style.setProperty('--accent', activeBranch.settings.themeColor);
-        document.documentElement.style.setProperty('--accent-glow', `${activeBranch.settings.themeColor}20`);
-        document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${activeBranch.settings.themeColor}, ${activeBranch.settings.themeColor}cc)`);
+      const legacyDefaultColors = ['#ff6b35', '#ea580c', '#c2410c'];
+      const customColor = activeBranch.settings?.themeColor;
+      if (customColor && !legacyDefaultColors.includes(customColor.toLowerCase())) {
+        document.documentElement.style.setProperty('--accent', customColor);
+        document.documentElement.style.setProperty('--accent-glow', `${customColor}1a`);
+        document.documentElement.style.setProperty('--accent-border', `${customColor}40`);
+        document.documentElement.style.setProperty('--accent-gradient', `linear-gradient(135deg, ${customColor}, ${customColor}cc)`);
+      } else {
+        document.documentElement.style.removeProperty('--accent');
+        document.documentElement.style.removeProperty('--accent-glow');
+        document.documentElement.style.removeProperty('--accent-border');
+        document.documentElement.style.removeProperty('--accent-gradient');
       }
-      
+
       if (activeBranch.settings?.fontFamily) {
         document.documentElement.style.setProperty('--font-body', activeBranch.settings.fontFamily);
         document.documentElement.style.setProperty('--font-heading', activeBranch.settings.fontFamily);
       }
-      
-      // Dynamic Title & Favicon (Whitelabeling)
+
       document.title = `${activeBranch.name || 'Dashboard'} | Admin`;
       if (activeBranch.logo) {
         let link = document.querySelector("link[rel~='icon']");
@@ -75,68 +162,74 @@ export default function DashboardLayout() {
   }, [activeBranch]);
 
   useEffect(() => {
-    if (socket) {
-      const handleNotification = (data) => {
-        if (!data.targetRoles.includes(user?.role) && user?.role !== 'owner') return;
-        
-        // Waiters and Kitchen shouldn't get generic restaurant-wide order notifications
-        if (['waiter', 'kitchen'].includes(user?.role) && data.type === 'order') return;
+    if (!socket) return;
 
-        setNotifications(prev => [data, ...prev]);
-        setUnreadCount(prev => prev + 1);
-        toast(data.message, { icon: data.type === 'order' ? '🍽️' : data.type === 'payment' ? '💳' : '🔔' });
-      };
+    const handleNotification = (data) => {
+      if (!data) return;
+      if (data.targetRoles && !data.targetRoles.includes(user?.role) && user?.role !== 'owner') return;
+      if (['waiter', 'kitchen'].includes(user?.role) && data.type === 'order') return;
 
-      const handleNewOrder = (data) => {
-        let isMyOrder = false;
-        if (['owner', 'manager'].includes(user?.role)) {
-          isMyOrder = true; // Owners hear/see everything
-          const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
-          const custPhone = data?.customerInfo?.phone || data?.customerId?.phone ? ` (${data.customerInfo?.phone || data.customerId?.phone})` : '';
-          toast.success(`New Order #${data?.orderNumber || ''} by ${custName}${custPhone}`, { icon: '🔔' });
-        } else if (user?.role === 'kitchen') {
-          // Kitchen only hears if assigned to the order
-          const assignedId = data?.assignedTo?._id || data?.assignedTo;
-          if (assignedId && String(assignedId) === String(user?._id)) {
-            isMyOrder = true;
-            toast.success(`New order assigned to you! #${data?.orderNumber || ''}`, { icon: '👨‍🍳' });
-          }
-        } else if (user?.role === 'waiter' || user?.role === 'staff') {
-          // Waiter only hears if assigned to table or created the order
-          const waiterId = data?.tableId?.assignedWaiter?._id || data?.tableId?.assignedWaiter || data?.createdBy?._id || data?.createdBy;
-          if (waiterId && String(waiterId) === String(user?._id)) {
-            isMyOrder = true;
-            toast.success(`New Order for Table ${data?.tableId?.tableNumber || '?'}!`, { icon: '🔔' });
-          }
+      setNotifications(prev => {
+        if (data._id && prev.some(n => String(n._id) === String(data._id))) return prev;
+        return [data, ...prev];
+      });
+      setUnreadCount(prev => prev + 1);
+
+      // Order creation & ready alerts are already toasted once by handleNewOrder / handleOrderUpdate
+      // Only show toast here for non-order notifications (payments, low-stock alerts, system)
+      if (data.type !== 'order') {
+        const icon = data.type === 'payment' ? '💳' : data.type === 'alert' ? '⚠️' : '🔔';
+        showOnceToast(`notif-${data._id || data.message}`, data.message, 'default', { icon });
+      }
+    };
+
+    const handleNewOrder = (data) => {
+      if (!data?._id) return;
+      let isMyOrder = false;
+      const orderNum = data.orderNumber ? (String(data.orderNumber).startsWith('ORD-') ? data.orderNumber : `#${data.orderNumber}`) : '';
+      const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
+
+      if (['owner', 'manager'].includes(user?.role)) {
+        isMyOrder = true;
+        showOnceToast(`order-${data._id}`, `New Order ${orderNum} · ${custName}`, 'success');
+      } else if (user?.role === 'kitchen') {
+        const assignedId = data?.assignedTo?._id || data?.assignedTo;
+        if (assignedId && String(assignedId) === String(user?._id)) {
+          isMyOrder = true;
+          showOnceToast(`order-${data._id}`, `New Kitchen Ticket ${orderNum}`, 'success');
         }
-        
-        // Play Audio Notification (Ding)
-        if (isMyOrder) {
-          const audio = new Audio('https://actions.google.com/sounds/v1/alarms/dinner_bell_triangle.ogg');
-          audio.volume = 0.6;
-          audio.play().catch(err => console.log('Autoplay blocked:', err));
+      } else if (user?.role === 'waiter' || user?.role === 'staff') {
+        const waiterId = data?.tableId?.assignedWaiter?._id || data?.tableId?.assignedWaiter || data?.createdBy?._id || data?.createdBy;
+        if (waiterId && String(waiterId) === String(user?._id)) {
+          isMyOrder = true;
+          showOnceToast(`order-${data._id}`, `New Order for Table ${data?.tableId?.tableNumber || '?'}`, 'success');
         }
-      };
+      }
 
-      const handleOrderUpdate = (data) => {
-        if (data?.status === 'ready' && !['kitchen', 'superadmin'].includes(user?.role)) {
-          const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
-          const custPhone = data?.customerInfo?.phone || data?.customerId?.phone ? ` (${data.customerInfo?.phone || data.customerId?.phone})` : '';
-          toast.success(`Order #${data?.orderNumber || ''} by ${custName}${custPhone} is Ready!`, { icon: '✅' });
-        }
-      };
+      if (isMyOrder) playChimeOnce();
+      loadActiveOrderCount();
+    };
 
-      socket.on('notification', handleNotification);
-      socket.on('newOrder', handleNewOrder);
-      socket.on('orderUpdate', handleOrderUpdate);
+    const handleOrderUpdate = (data) => {
+      if (data?.status === 'ready' && !['kitchen', 'superadmin'].includes(user?.role)) {
+        const orderNum = data.orderNumber ? (String(data.orderNumber).startsWith('ORD-') ? data.orderNumber : `#${data.orderNumber}`) : '';
+        const custName = data?.customerInfo?.name || data?.customerId?.name || 'Walk-in';
+        showOnceToast(`ready-${data.orderId}`, `Order ${orderNum} (${custName}) is Ready!`, 'success');
+        playChimeOnce();
+      }
+      loadActiveOrderCount();
+    };
 
-      return () => {
-        socket.off('notification', handleNotification);
-        socket.off('newOrder', handleNewOrder);
-        socket.off('orderUpdate', handleOrderUpdate);
-      };
-    }
-  }, [socket, user]);
+    socket.on('notification', handleNotification);
+    socket.on('newOrder', handleNewOrder);
+    socket.on('orderUpdate', handleOrderUpdate);
+
+    return () => {
+      socket.off('notification', handleNotification);
+      socket.off('newOrder', handleNewOrder);
+      socket.off('orderUpdate', handleOrderUpdate);
+    };
+  }, [socket, user, activeBranch?._id]);
 
   const handleMarkRead = async (id, link) => {
     await api.markNotificationRead(id);
@@ -159,57 +252,73 @@ export default function DashboardLayout() {
 
   let navItems = [];
   if (user?.role === 'superadmin') {
-    navItems = [{ section: 'Super Admin', items: [
-      { path: '/admin', icon: <HiOutlineViewGrid />, label: 'All Restaurants' },
-      { path: '/admin/plans', icon: <HiOutlineCog />, label: 'Subscription Plans' }
-    ]}];
+    navItems = [{
+      section: 'Platform',
+      items: [
+        { path: '/admin', icon: <HiOutlineViewGrid />, label: 'All Restaurants' },
+        { path: '/admin/plans', icon: <HiOutlineCog />, label: 'Subscription Plans' }
+      ]
+    }];
   } else if (user?.role === 'staff' || user?.role === 'kitchen') {
-    navItems = [
-      { section: 'Kitchen', items: [
+    navItems = [{
+      section: 'Kitchen',
+      items: [
         { path: '/kitchen', icon: <HiOutlineFire />, label: 'My Orders (KDS)' }
-      ]}
-    ];
+      ]
+    }];
   } else if (user?.role === 'waiter') {
-    navItems = [
-      { section: 'Service', items: [
+    navItems = [{
+      section: 'Service',
+      items: [
         { path: '/tables', icon: <HiOutlineViewBoards />, label: 'Tables' },
         { path: '/orders', icon: <HiOutlineClipboardList />, label: 'My Orders' },
         { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu' }
-      ]}
-    ];
+      ]
+    }];
   } else {
     navItems = [
-      { section: 'Main', items: [
-        { path: '/dashboard', icon: <HiOutlineViewGrid />, label: 'Dashboard' },
-        { path: '/orders', icon: <HiOutlineClipboardList />, label: 'Orders' },
-        { path: '/kitchen', icon: <HiOutlineFire />, label: 'Kitchen (KDS)' },
-        { path: '/kitchen-board', icon: <HiOutlineUserGroup />, label: 'Kitchen Board' },
-      ]},
-      { section: 'Management', items: [
-        { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu' },
-        { path: '/tables', icon: <HiOutlineViewBoards />, label: 'Tables' },
-        { path: '/staff', icon: <HiOutlineUsers />, label: 'Staff' },
-        { path: '/inventory', icon: <HiOutlineArchive />, label: 'Inventory & Stock' },
-        { path: '/invoices', icon: <HiOutlineDocumentText />, label: 'Direct Invoices' },
-      ]},
-      { section: 'Insights & Growth', items: [
-        { path: '/history', icon: <HiOutlineArchive />, label: 'Order History' },
-        { path: '/analytics', icon: <HiOutlineChartBar />, label: 'Analytics' },
-        { path: '/expenses', icon: <HiOutlineDocumentText />, label: 'Expenses (P&L)' },
-        { path: '/crm', icon: <HiOutlineUsers />, label: 'Customer CRM' },
-        { path: '/marketing', icon: <HiOutlineSpeakerphone />, label: 'Marketing Hub' },
-      ]},
-      { section: 'System', items: [
-        { path: '/settings', icon: <HiOutlineCog />, label: 'Settings' },
-      ]},
+      {
+        section: 'Operations',
+        items: [
+          { path: '/dashboard', icon: <HiOutlineViewGrid />, label: 'Dashboard' },
+          { path: '/orders', icon: <HiOutlineClipboardList />, label: 'Live Orders' },
+          { path: '/kitchen', icon: <HiOutlineFire />, label: 'Kitchen Display' },
+          { path: '/kitchen-board', icon: <HiOutlineUserGroup />, label: 'Kitchen Board' },
+        ]
+      },
+      {
+        section: 'Management',
+        items: [
+          { path: '/menu', icon: <HiOutlineBookOpen />, label: 'Menu' },
+          { path: '/tables', icon: <HiOutlineViewBoards />, label: 'Tables' },
+          { path: '/staff', icon: <HiOutlineUsers />, label: 'Staff' },
+          { path: '/inventory', icon: <HiOutlineArchive />, label: 'Inventory' },
+          { path: '/invoices', icon: <HiOutlineDocumentText />, label: 'Direct Billing' },
+        ]
+      },
+      {
+        section: 'Insights & Growth',
+        items: [
+          { path: '/history', icon: <HiOutlineArchive />, label: 'Order History' },
+          { path: '/analytics', icon: <HiOutlineChartBar />, label: 'Analytics' },
+          { path: '/expenses', icon: <HiOutlineDocumentText />, label: 'Expenses' },
+          { path: '/crm', icon: <HiOutlineUsers />, label: 'Customer CRM' },
+          { path: '/marketing', icon: <HiOutlineSpeakerphone />, label: 'Marketing Hub' },
+        ]
+      },
+      {
+        section: 'System',
+        items: [
+          { path: '/settings', icon: <HiOutlineCog />, label: 'Settings' },
+        ]
+      },
     ];
 
-    // Filter nav items based on subscription plan
     const currentPlan = activeBranch?.subscription?.plan || 'basic';
     navItems = navItems.map(section => {
       let filteredItems = section.items;
       if (currentPlan === 'basic') {
-        filteredItems = filteredItems.filter(item => 
+        filteredItems = filteredItems.filter(item =>
           !['/kitchen', '/kitchen-board', '/analytics'].includes(item.path)
         );
       }
@@ -217,138 +326,213 @@ export default function DashboardLayout() {
     }).filter(section => section.items.length > 0);
   }
 
+  const brandLogo = activeBranch?.logo || restaurant?.logo;
+  const brandName = activeBranch?.name || restaurant?.name || 'RestoOS';
+
   return (
-    <div style={{ display: 'flex', width: '100%', minHeight: '100vh', flex: 1 }}>
-      {sidebarOpen && <div className="modal-overlay" style={{ zIndex: 99, background: 'rgba(0,0,0,0.5)' }} onClick={() => setSidebarOpen(false)} />}
-      
+    <div className="app-shell">
+      {sidebarOpen && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 99, background: 'rgba(15, 23, 42, 0.45)' }}
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          {activeBranch?.logo || restaurant?.logo ? (
-            <img 
-              src={(activeBranch?.logo || restaurant?.logo).startsWith('http') ? (activeBranch?.logo || restaurant?.logo) : `${BACKEND_URL}${activeBranch?.logo || restaurant?.logo}`} 
-              alt="Logo" 
-              className="sidebar-logo-img" 
-              style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2 }} 
+          {brandLogo ? (
+            <img
+              src={brandLogo.startsWith('http') ? brandLogo : `${BACKEND_URL}${brandLogo}`}
+              alt="Logo"
+              className="sidebar-logo-img"
             />
           ) : (
-            <div className="sidebar-logo">{activeBranch?.name?.charAt(0) || restaurant?.name?.charAt(0) || 'R'}</div>
+            <div className="sidebar-logo">{brandName.charAt(0).toUpperCase()}</div>
           )}
-          <div>
-            <div className="sidebar-brand">{activeBranch?.name || restaurant?.name || 'RestoOS'}</div>
-            <div className="sidebar-sub">{user?.role?.toUpperCase()}</div>
+          <div className="sidebar-brand-wrap">
+            <div className="sidebar-brand">{brandName}</div>
+            <div className="sidebar-sub">{user?.role || 'Admin'}</div>
           </div>
+          <button
+            className="btn-icon sm"
+            onClick={() => setSidebarOpen(false)}
+            style={{ display: sidebarOpen ? 'inline-flex' : 'none' }}
+            aria-label="Close navigation"
+          >
+            <HiOutlineX size={18} />
+          </button>
         </div>
 
         <nav className="sidebar-nav">
           {navItems.map(section => (
             <div className="nav-section" key={section.section}>
               <div className="nav-section-title">{section.section}</div>
-              {section.items.map(item => (
-                <NavLink key={item.path} to={item.path}
-                  end={item.path === '/admin'}
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  onClick={() => setSidebarOpen(false)}>
-                  <span className="nav-icon">{item.icon}</span>
-                  {item.label}
-                </NavLink>
-              ))}
+              {section.items.map(item => {
+                const showLiveBadge =
+                  activeOrderCount > 0 &&
+                  ['/orders', '/kitchen'].includes(item.path);
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    end={item.path === '/admin'}
+                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    onClick={() => setSidebarOpen(false)}
+                  >
+                    <span className="nav-icon">{item.icon}</span>
+                    <span className="nav-item-label">{item.label}</span>
+                    {showLiveBadge && (
+                      <span className="nav-badge" title={`${activeOrderCount} active orders`}>
+                        {activeOrderCount > 99 ? '99+' : activeOrderCount}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
             </div>
           ))}
         </nav>
 
         <div className="sidebar-footer">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--accent-gradient)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.85rem' }}>
-              {user?.name?.charAt(0)?.toUpperCase()}
+          {activeBranch?.slug && ['owner', 'manager'].includes(user?.role) && (
+            <a
+              href={`/menu/${activeBranch.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sidebar-qr-link"
+              title="Preview live guest QR menu"
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <QrCode size={14} /> View Live QR Menu
+              </span>
+              <ExternalLink size={12} style={{ opacity: 0.75 }} />
+            </a>
+          )}
+          <div className="sidebar-user">
+            <div className="sidebar-avatar">
+              {user?.name?.charAt(0)?.toUpperCase() || 'U'}
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{user?.name}</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{user?.email}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="truncate" style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--sidebar-text)' }}>
+                {user?.name}
+              </div>
+              <div className="truncate" style={{ fontSize: '0.72rem', color: 'var(--sidebar-text-muted)' }}>
+                {user?.email}
+              </div>
             </div>
-            <button className="btn-icon btn-ghost sm" onClick={handleLogout} title="Logout">
-              <HiOutlineLogout />
+            <button
+              className="btn-icon sm"
+              onClick={handleLogout}
+              title="Sign out"
+              aria-label="Sign out"
+            >
+              <HiOutlineLogout size={17} />
             </button>
           </div>
         </div>
       </aside>
 
       <main className="main-content">
-        <div className="top-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <button className="btn-icon btn-ghost" onClick={() => setSidebarOpen(!sidebarOpen)} style={{ display: 'none' }} id="mobile-menu-btn">
-              {sidebarOpen ? <HiOutlineX /> : <HiOutlineMenuAlt2 />}
+        <header className="top-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <button
+              className="btn-icon"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              style={{ display: 'none' }}
+              id="mobile-menu-btn"
+              aria-label="Toggle navigation"
+            >
+              {sidebarOpen ? <HiOutlineX size={20} /> : <HiOutlineMenuAlt2 size={20} />}
             </button>
-            
-            {/* Custom Branch Switcher UI */}
+
             {user?.role === 'owner' ? (
               <div style={{ position: 'relative' }}>
-                <button 
+                <button
                   onClick={() => setShowBranchDropdown(!showBranchDropdown)}
-                  style={{ 
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '8px 16px', paddingRight: 12,
-                    background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', 
-                    color: 'var(--text-primary)', fontWeight: 600, height: 40, borderRadius: 12, 
-                    cursor: 'pointer', maxWidth: 280, transition: 'all 0.2s',
-                    boxShadow: 'var(--shadow-sm)'
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    padding: '0 12px', height: 36,
+                    background: 'var(--bg-secondary)',
+                    border: `1px solid ${showBranchDropdown ? 'var(--accent)' : 'var(--border-default)'}`,
+                    boxShadow: showBranchDropdown ? '0 0 0 3px var(--accent-glow)' : 'var(--shadow-xs)',
+                    color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.85rem',
+                    borderRadius: 'var(--radius-sm)', cursor: 'pointer', maxWidth: 260,
+                    transition: 'all var(--transition-fast)'
                   }}
                 >
-                  <div style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
-                    {activeBranch?.isHQ ? <HiOutlineOfficeBuilding size={18} /> : <HiOutlineLocationMarker size={18} />}
-                  </div>
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {activeBranch ? (activeBranch.isHQ ? `HQ: ${activeBranch.name}` : activeBranch.name) : 'Select Branch'}
+                  <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                    {activeBranch?.isHQ ? <HiOutlineOfficeBuilding size={16} /> : <HiOutlineLocationMarker size={16} />}
                   </span>
-                  <HiOutlineChevronDown size={16} style={{ marginLeft: 'auto', color: 'var(--text-muted)' }} />
+                  <span className="truncate">
+                    {activeBranch ? (activeBranch.isHQ ? `HQ · ${activeBranch.name}` : activeBranch.name) : 'Select Branch'}
+                  </span>
+                  <HiOutlineChevronDown
+                    size={15}
+                    style={{
+                      marginLeft: 4, color: 'var(--text-muted)', flexShrink: 0,
+                      transform: showBranchDropdown ? 'rotate(180deg)' : 'rotate(0)',
+                      transition: 'transform var(--transition-fast)'
+                    }}
+                  />
                 </button>
 
                 {showBranchDropdown && (
                   <>
                     <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowBranchDropdown(false)} />
-                    <div style={{ 
-                      position: 'absolute', top: 48, left: 0, width: 280, 
-                      background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', 
-                      borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.5)', 
-                      zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', 
-                      maxHeight: '60vh' 
-                    }}>
-                      <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--glass-border)', background: 'var(--bg-secondary)' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Your Branches</span>
+                    <div
+                      className="animate-slideDown"
+                      style={{
+                        position: 'absolute', top: 'calc(100% + 6px)', left: 0, width: 272,
+                        background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
+                        zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column',
+                        maxHeight: '60vh'
+                      }}
+                    >
+                      <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-tertiary)' }}>
+                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                          Switch Outlet
+                        </span>
                       </div>
-                      <div style={{ overflowY: 'auto', padding: '8px 0' }}>
-                        {branches?.map(b => (
-                          <button 
-                            key={b._id} 
-                            onClick={() => { switchBranch(b._id); setShowBranchDropdown(false); }}
-                            style={{ 
-                              display: 'flex', alignItems: 'center', gap: 10, width: '100%',
-                              padding: '12px 16px', background: activeBranch?._id === b._id ? 'var(--accent-glow)' : 'transparent', 
-                              border: 'none', cursor: 'pointer', textAlign: 'left',
-                              color: activeBranch?._id === b._id ? 'var(--accent)' : 'var(--text-primary)',
-                              borderLeft: `3px solid ${activeBranch?._id === b._id ? 'var(--accent)' : 'transparent'}`,
-                              transition: 'background 0.2s'
-                            }}
-                          >
-                            {b.isHQ ? <HiOutlineOfficeBuilding size={18} /> : <HiOutlineLocationMarker size={18} />}
-                            <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{b.isHQ ? 'HQ: ' : ''}{b.name}</span>
-                          </button>
-                        ))}
+                      <div style={{ overflowY: 'auto', padding: 6 }}>
+                        {branches?.map(b => {
+                          const isActive = activeBranch?._id === b._id;
+                          return (
+                            <button
+                              key={b._id}
+                              onClick={() => { switchBranch(b._id); setShowBranchDropdown(false); }}
+                              style={{
+                                display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+                                padding: '9px 10px', borderRadius: 'var(--radius-xs)',
+                                background: isActive ? 'var(--accent-glow)' : 'transparent',
+                                border: 'none', cursor: 'pointer', textAlign: 'left',
+                                color: isActive ? 'var(--accent)' : 'var(--text-primary)',
+                                transition: 'background var(--transition-fast)'
+                              }}
+                              onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = 'var(--bg-hover)'; }}
+                              onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
+                            >
+                              {b.isHQ ? <HiOutlineOfficeBuilding size={16} /> : <HiOutlineLocationMarker size={16} />}
+                              <span className="truncate" style={{ fontWeight: isActive ? 600 : 500, fontSize: '0.86rem', flex: 1 }}>
+                                {b.isHQ ? 'HQ · ' : ''}{b.name}
+                              </span>
+                              {isActive && <HiOutlineCheck size={15} />}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <div style={{ padding: '8px', borderTop: '1px solid var(--glass-border)', background: 'var(--bg-secondary)' }}>
-                        <button 
+                      <div style={{ padding: 6, borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-tertiary)' }}>
+                        <button
                           onClick={() => {
                             setShowBranchDropdown(false);
                             navigate('/settings');
                             setTimeout(() => window.dispatchEvent(new CustomEvent('open-branches')), 100);
                           }}
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
-                            padding: '10px', background: 'transparent', border: '1px dashed var(--accent)',
-                            borderRadius: 8, color: 'var(--accent)', fontWeight: 700, cursor: 'pointer',
-                            fontSize: '0.85rem'
-                          }}
+                          className="btn btn-secondary btn-sm"
+                          style={{ width: '100%' }}
                         >
-                          <HiOutlinePlus size={16} /> Add New Branch
+                          <HiOutlinePlus size={14} /> Add New Branch
                         </button>
                       </div>
                     </div>
@@ -357,22 +541,79 @@ export default function DashboardLayout() {
               </div>
             ) : (
               user?.role !== 'superadmin' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--glass-bg)', padding: '8px 16px', borderRadius: 12, border: '1px solid var(--glass-border)' }}>
-                  {activeBranch?.isHQ ? <HiOutlineOfficeBuilding size={18} className="text-accent" /> : <HiOutlineLocationMarker size={18} className="text-accent" />}
-                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{activeBranch?.name || restaurant?.name}</span>
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  background: 'var(--bg-tertiary)', padding: '6px 12px',
+                  borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)',
+                  fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)'
+                }}>
+                  {activeBranch?.isHQ
+                    ? <HiOutlineOfficeBuilding size={16} className="text-accent" />
+                    : <HiOutlineLocationMarker size={16} className="text-accent" />}
+                  <span className="truncate">{activeBranch?.name || restaurant?.name}</span>
                 </div>
               )
             )}
-            
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative' }}>
-            <button className="btn-icon btn-ghost" onClick={() => setIsDarkMode(!isDarkMode)} title="Toggle Dark Mode">
-              {isDarkMode ? <HiOutlineSun size={20} /> : <HiOutlineMoon size={20} />}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+            <button
+              type="button"
+              className="topbar-cmd-trigger"
+              onClick={() => setShowCommandPalette(true)}
+              title="Quick jump (Ctrl+K)"
+              aria-label="Open command palette"
+            >
+              <Search size={14} />
+              <span className="topbar-cmd-text">Quick jump...</span>
+              <kbd className="cmd-kbd sm">Ctrl K</kbd>
             </button>
-            <button className="btn-icon btn-ghost" style={{ position: 'relative' }} onClick={() => setShowNotifications(!showNotifications)}>
-              <HiOutlineBell size={20} />
+            <span className="topbar-clock" title="Local service time">{clockText}</span>
+            {user?.role !== 'superadmin' && (
+              <span
+                title={isConnected ? 'Real-time updates active' : 'Reconnecting to server...'}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  fontSize: '0.75rem', fontWeight: 500,
+                  color: isConnected ? 'var(--text-muted)' : 'var(--warning)'
+                }}
+              >
+                <span style={{
+                  width: 6, height: 6, borderRadius: '50%',
+                  background: isConnected ? '#16a34a' : 'var(--warning)',
+                  animation: isConnected ? 'none' : 'pulse 1.5s infinite'
+                }} />
+                {isConnected ? 'Live' : 'Syncing'}
+              </span>
+            )}
+            {activeBranch?.subscription?.plan && user?.role !== 'superadmin' && (
+              <span className="badge badge-neutral topbar-plan-badge" style={{ textTransform: 'capitalize' }}>
+                {activeBranch.subscription.plan} Plan
+              </span>
+            )}
+            <button
+              className="btn-icon"
+              onClick={() => setIsDarkMode(!isDarkMode)}
+              title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label="Toggle color theme"
+            >
+              {isDarkMode ? <HiOutlineSun size={19} /> : <HiOutlineMoon size={19} />}
+            </button>
+            <button
+              className="btn-icon"
+              style={{ position: 'relative' }}
+              onClick={() => setShowNotifications(!showNotifications)}
+              title="Notifications"
+              aria-label="Notifications"
+            >
+              <HiOutlineBell size={19} />
               {unreadCount > 0 && (
-                <span style={{ position: 'absolute', top: 4, right: 4, width: 14, height: 14, background: 'var(--danger)', borderRadius: '50%', color: '#fff', fontSize: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                <span style={{
+                  position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16,
+                  padding: '0 4px', background: 'var(--danger)', borderRadius: 999,
+                  color: '#fff', fontSize: '0.62rem', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', fontWeight: 700, border: '2px solid var(--bg-secondary)'
+                }}>
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
@@ -381,31 +622,58 @@ export default function DashboardLayout() {
             {showNotifications && (
               <>
                 <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowNotifications(false)} />
-                <div style={{ position: 'absolute', top: 48, right: 0, width: 320, background: 'var(--bg-elevated)', border: '1px solid var(--glass-border-dark)', borderRadius: 12, boxShadow: '0 10px 40px rgba(0,0,0,0.5)', zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '80vh' }}>
-                  <div style={{ padding: '16px', borderBottom: '1px solid var(--glass-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-elevated)' }}>
-                    <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Notifications</h3>
+                <div
+                  className="animate-slideDown"
+                  style={{
+                    position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 340, maxWidth: '90vw',
+                    background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
+                    borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
+                    zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '75vh'
+                  }}
+                >
+                  <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-tertiary)' }}>
+                    <h3 style={{ fontSize: '0.9rem', fontWeight: 700, margin: 0 }}>Notifications</h3>
                     {unreadCount > 0 && (
-                      <button style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }} onClick={handleMarkAllRead}>
-                        <HiOutlineCheckCircle /> Mark all read
+                      <button
+                        style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+                        onClick={handleMarkAllRead}
+                      >
+                        <HiOutlineCheckCircle size={14} /> Mark all read
                       </button>
                     )}
                   </div>
                   <div style={{ overflowY: 'auto', flex: 1 }}>
                     {notifications.length === 0 ? (
-                      <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>No notifications yet</div>
+                      <div style={{ padding: '36px 20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                        You're all caught up
+                      </div>
                     ) : (
                       notifications.map(notif => {
                         const isRead = notif.readBy?.includes(user?._id) || notif.readBy?.some(id => id.toString() === user?._id?.toString());
                         return (
-                          <div 
-                            key={notif._id} 
-                            style={{ padding: '12px 16px', borderBottom: '1px solid var(--glass-border)', background: isRead ? 'transparent' : 'rgba(56, 189, 248, 0.05)', cursor: 'pointer', display: 'flex', gap: 12, transition: 'background 0.2s' }}
+                          <div
+                            key={notif._id}
+                            style={{
+                              padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)',
+                              background: isRead ? 'transparent' : 'var(--accent-glow)',
+                              cursor: 'pointer', display: 'flex', gap: 10, transition: 'background var(--transition-fast)'
+                            }}
                             onClick={() => handleMarkRead(notif._id, notif.link)}
+                            onMouseEnter={e => { if (isRead) e.currentTarget.style.background = 'var(--bg-hover)'; }}
+                            onMouseLeave={e => { if (isRead) e.currentTarget.style.background = 'transparent'; }}
                           >
-                            <div style={{ width: 8, height: 8, borderRadius: '50%', background: isRead ? 'transparent' : 'var(--accent)', marginTop: 6, flexShrink: 0 }} />
-                            <div>
-                              <div style={{ fontSize: '0.9rem', color: isRead ? 'var(--text-secondary)' : 'var(--text-primary)', fontWeight: isRead ? 500 : 600, marginBottom: 4 }}>{notif.message}</div>
-                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{new Date(notif.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                            <div style={{
+                              width: 7, height: 7, borderRadius: '50%',
+                              background: isRead ? 'transparent' : 'var(--accent)',
+                              marginTop: 6, flexShrink: 0
+                            }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '0.85rem', color: isRead ? 'var(--text-secondary)' : 'var(--text-primary)', fontWeight: isRead ? 400 : 600, marginBottom: 3, lineHeight: 1.35 }}>
+                                {notif.message}
+                              </div>
+                              <div className="tabular" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                                {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </div>
                             </div>
                           </div>
                         );
@@ -416,18 +684,28 @@ export default function DashboardLayout() {
               </>
             )}
           </div>
-        </div>
+        </header>
+
         <div className="page-content">
-          <Outlet context={{ activeBranch }} />
+          <div key={location.pathname} className="page-transition">
+            <Outlet context={{ activeBranch }} />
+          </div>
         </div>
       </main>
 
-      <style>{`
-        @media (max-width: 768px) {
-          #mobile-menu-btn { display: flex !important; }
-        }
-      `}</style>
+      <CommandPalette
+        open={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        navItems={navItems}
+        branches={branches}
+        activeBranch={activeBranch}
+        onNavigate={(path) => navigate(path)}
+        onSwitchBranch={(branchId) => switchBranch(branchId)}
+        isDarkMode={isDarkMode}
+        onToggleTheme={() => setIsDarkMode(prev => !prev)}
+        onLogout={handleLogout}
+        userRole={user?.role}
+      />
     </div>
   );
 }
-

@@ -77,6 +77,96 @@ exports.verifyOnlinePayment = async (req, res, next) => {
   }
 };
 
+// @desc    Guest requests payment method (Cash / UPI / Card at table) without marking order paid
+// @route   POST /api/orders/:id/payment/request
+exports.requestPaymentMethod = async (req, res, next) => {
+  try {
+    const { paymentMethod } = req.body;
+    if (!['cash', 'upi', 'card'].includes(paymentMethod)) {
+      return res.status(400).json({ success: false, message: 'Invalid payment method request' });
+    }
+    const order = await Order.findById(req.params.id).populate('tableId', 'tableNumber');
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    if (!(await canAccessCustomerOrder(req, order))) {
+      return res.status(403).json({ success: false, message: 'Not authorized to update this order' });
+    }
+    if (order.paymentStatus === 'paid') {
+      return res.status(400).json({ success: false, message: 'Order is already paid' });
+    }
+
+    order.paymentMethod = paymentMethod;
+    await order.save();
+
+    const tableLabel = order.tableId?.tableNumber ? `Table ${order.tableId.tableNumber}` : 'Guest';
+    sendNotification(order.restaurantId, req.io, {
+      message: `${tableLabel} requested ${paymentMethod.toUpperCase()} payment for Order #${order.orderNumber} (₹${Number(order.total || 0).toFixed(2)})`,
+      type: 'payment',
+      targetRoles: ['owner', 'manager', 'staff', 'waiter'],
+      link: `/orders?id=${order._id}`
+    });
+
+    if (req.io) {
+      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        paymentMethod: order.paymentMethod
+      });
+    }
+
+    res.json({ success: true, data: order });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deductOrderInventory = async (order, session, sessionOpts, io) => {
+  const MenuItem = require('../models/MenuItem');
+  const InventoryItem = require('../models/InventoryItem');
+  for (const item of order.items || []) {
+    const menuItem = await MenuItem.findById(item.menuItemId).session(session);
+    if (menuItem && menuItem.recipe && menuItem.recipe.length > 0) {
+      for (const recipeItem of menuItem.recipe) {
+        if (!recipeItem.inventoryItemId) continue;
+        const reqQty = recipeItem.quantityRequired * item.quantity;
+        let updatedInv = await InventoryItem.findOneAndUpdate(
+          { _id: recipeItem.inventoryItemId, currentStock: { $gte: reqQty } },
+          { $inc: { currentStock: -reqQty } },
+          { new: true, ...sessionOpts }
+        );
+
+        if (!updatedInv) {
+          const prevInv = await InventoryItem.findById(recipeItem.inventoryItemId).session(session);
+          const availableQty = prevInv ? prevInv.currentStock : 0;
+          const deficitQty = reqQty - availableQty;
+
+          updatedInv = await InventoryItem.findByIdAndUpdate(
+            recipeItem.inventoryItemId,
+            { $set: { currentStock: 0 } },
+            { new: true, ...sessionOpts }
+          );
+
+          sendNotification(order.restaurantId, io, {
+            message: `Stock Deficit Warning: ${prevInv?.name || 'Inventory item'} stock depleted (short by ${deficitQty} ${prevInv?.unit || ''}) during Order ${order.orderNumber || order._id}`,
+            type: 'alert',
+            targetRoles: ['owner', 'manager'],
+            link: '/inventory'
+          });
+        }
+
+        if (updatedInv && updatedInv.currentStock <= updatedInv.lowStockAlert) {
+          sendNotification(order.restaurantId, io, {
+            message: `Low Stock Alert: ${updatedInv.name} is running low (${updatedInv.currentStock} ${updatedInv.unit} left)`,
+            type: 'alert',
+            targetRoles: ['owner', 'manager'],
+            link: '/inventory'
+          });
+        }
+      }
+    }
+  }
+};
+
 exports.createOrder = async (req, res, next) => {
   let session = null;
   try {
@@ -92,6 +182,29 @@ exports.createOrder = async (req, res, next) => {
     let { status } = req.body;
     let paymentStatus = 'unpaid';
     let paymentMethod = '';
+    let splitPayments = [];
+
+    const isStaffUser = Boolean(req.user && ['owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'].includes(req.user.role));
+    if (isStaffUser && req.body.paymentStatus) {
+      if (['unpaid', 'partial', 'paid'].includes(req.body.paymentStatus)) {
+        paymentStatus = req.body.paymentStatus;
+      }
+    }
+    if (isStaffUser && req.body.paymentMethod) {
+      if (['cash', 'upi', 'card', 'wallet', 'split', ''].includes(req.body.paymentMethod)) {
+        paymentMethod = req.body.paymentMethod;
+      } else if (req.body.paymentMethod === 'online' && paymentStatus !== 'paid') {
+        paymentMethod = 'online';
+      }
+    }
+    if (isStaffUser && paymentMethod === 'split' && Array.isArray(req.body.splitPayments)) {
+      splitPayments = req.body.splitPayments.map(sp => ({
+        customerName: sp.customerName || '',
+        method: sp.method,
+        amount: Number(sp.amount || 0),
+        isPaid: paymentStatus === 'paid' ? true : Boolean(sp.isPaid)
+      }));
+    }
 
     if (!req.user || !['owner', 'manager', 'staff', 'waiter', 'kitchen', 'superadmin'].includes(req.user.role)) {
       status = 'pending';
@@ -114,10 +227,11 @@ exports.createOrder = async (req, res, next) => {
     }
 
     let customer = null;
-    if (customerInfo) {
+    let issuedSessionToken = null;
+    if (customerInfo?.phone) {
       customer = await Customer.findOne({ restaurantId, phone: customerInfo.phone }).session(session);
       if (customer) {
-        customer.name = customerInfo.name;
+        customer.name = customerInfo.name || customer.name;
         customer.tableId = tableId;
         customer.lastVisit = new Date();
         customer.totalOrders += 1;
@@ -128,17 +242,19 @@ exports.createOrder = async (req, res, next) => {
         await customer.save(sessionOpts);
       } else {
         const crypto = require('crypto');
+        const rawToken = crypto.randomBytes(32).toString('hex');
         const [newCust] = await Customer.create([{
-          name: customerInfo.name, phone: customerInfo.phone,
+          name: customerInfo.name || 'Guest', phone: customerInfo.phone,
           restaurantId, tableId,
           dob: customerInfo.dob,
           anniversary: customerInfo.anniversary,
           marketingOptIn: customerInfo.marketingOptIn !== undefined ? customerInfo.marketingOptIn : true,
           totalOrders: 1,
-          sessionToken: crypto.randomBytes(32).toString('hex'),
+          sessionToken: rawToken,
           sessionTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
         }], sessionOpts);
         customer = newCust;
+        issuedSessionToken = rawToken;
       }
     }
 
@@ -212,6 +328,18 @@ exports.createOrder = async (req, res, next) => {
 
     const total = Math.max(0, subtotal + taxAmount + serviceCharge - discount);
 
+    if (paymentMethod === 'split') {
+      if (splitPayments.length === 0) {
+        if (session) await session.abortTransaction();
+        return res.status(400).json({ success: false, message: 'Please provide split payment rows.' });
+      }
+      const splitSum = splitPayments.reduce((s, sp) => s + Number(sp.amount || 0), 0);
+      if (Math.abs(splitSum - total) > 0.5) {
+        if (session) await session.abortTransaction();
+        return res.status(400).json({ success: false, message: `Split total (₹${splitSum.toFixed(2)}) must match order total (₹${total.toFixed(2)}).` });
+      }
+    }
+
     // Smart auto-assign to best available kitchen member
     const assignedTo = await StaffService.findBestKitchenMember(restaurantId);
 
@@ -236,6 +364,7 @@ exports.createOrder = async (req, res, next) => {
       status: status || 'pending',
       paymentStatus,
       paymentMethod,
+      splitPayments,
       waiterNotes: waiterNotes || '', 
       createdBy,
       estimatedPrepTime: estimatedPrepTime || 15,
@@ -261,6 +390,7 @@ exports.createOrder = async (req, res, next) => {
     restaurant.stats.totalOrders += 1;
     if (paymentStatus === 'paid') {
       restaurant.stats.totalRevenue += total;
+      await deductOrderInventory(order, session, sessionOpts, req.io);
     }
     await restaurant.save(sessionOpts);
 
@@ -268,9 +398,18 @@ exports.createOrder = async (req, res, next) => {
       await session.commitTransaction();
     }
 
-    // Trigger RFM if paid immediately
-    if (order.paymentStatus === 'paid' && order.customerId) {
-      await LoyaltyService.updateCustomerRFM(order.customerId, order, restaurant.settings?.loyaltyRewardPercent || 10);
+    // Trigger RFM & payment notification if paid immediately (POS Direct Billing)
+    if (order.paymentStatus === 'paid') {
+      if (order.customerId) {
+        await LoyaltyService.updateCustomerRFM(order.customerId, order, restaurant.settings?.loyaltyRewardPercent || 10);
+      }
+      const custName = order.customerInfo?.name || 'Walk-in';
+      sendNotification(order.restaurantId, req.io, {
+        message: `Payment of ₹${Math.round(order.total || 0)} received for Order #${order.orderNumber} by ${custName} via ${order.paymentMethod || 'cash'}`,
+        type: 'payment',
+        targetRoles: ['owner', 'manager'],
+        link: `/orders?id=${order._id}`
+      });
     }
 
     const populated = await Order.findById(order._id).populate('customerId', 'name phone').populate({ path: 'tableId', populate: { path: 'assignedWaiter', select: 'name' } }).populate('assignedTo', 'name').populate('createdBy', 'name');
@@ -293,7 +432,11 @@ exports.createOrder = async (req, res, next) => {
         link: '/orders'
       });
     }
-    res.status(201).json({ success: true, data: populated });
+    res.status(201).json({
+      success: true,
+      data: populated,
+      ...(issuedSessionToken ? { sessionToken: issuedSessionToken } : {})
+    });
   } catch (error) {
     if (session) {
       await session.abortTransaction();
@@ -387,7 +530,12 @@ exports.updateOrderStatus = async (req, res, next) => {
       req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
     }
     if (req.io) {
-      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', { orderId: order._id, status: order.status });
+      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        customerInfo: order.customerInfo
+      });
     }
 
     // When an order completes or is cancelled, auto-assign any unassigned orders
@@ -495,7 +643,20 @@ exports.updatePayment = async (req, res, next) => {
       order.paymentMethod = req.body.paymentMethod;
     }
     if (req.body.splitPayments) {
-      order.splitPayments = req.body.splitPayments;
+      const normalizedSplits = req.body.splitPayments.map(sp => ({
+        customerName: sp.customerName || '',
+        method: sp.method,
+        amount: Number(sp.amount || 0),
+        isPaid: order.paymentStatus === 'paid' ? true : Boolean(sp.isPaid)
+      }));
+      if (order.paymentMethod === 'split') {
+        const splitSum = normalizedSplits.reduce((s, sp) => s + sp.amount, 0);
+        if (Math.abs(splitSum - Number(order.total || 0)) > 0.5) {
+          if (session) await session.abortTransaction();
+          return res.status(400).json({ success: false, message: 'Split payment total must match order total.' });
+        }
+      }
+      order.splitPayments = normalizedSplits;
     }
     
     let updatedTable = null;
@@ -515,56 +676,7 @@ exports.updatePayment = async (req, res, next) => {
       }
 
       // Atomic Inventory Auto-Deduction Engine (Recipe Management)
-      const MenuItem = require('../models/MenuItem');
-      const InventoryItem = require('../models/InventoryItem');
-      for (const item of order.items) {
-        const menuItem = await MenuItem.findById(item.menuItemId).session(session);
-        if (menuItem && menuItem.recipe && menuItem.recipe.length > 0) {
-          for (const recipeItem of menuItem.recipe) {
-            if (recipeItem.inventoryItemId) {
-              const reqQty = recipeItem.quantityRequired * item.quantity;
-              
-              // Atomic deduction ensuring stock doesn't drop below 0
-              let updatedInv = await InventoryItem.findOneAndUpdate(
-                { _id: recipeItem.inventoryItemId, currentStock: { $gte: reqQty } },
-                { $inc: { currentStock: -reqQty } },
-                { new: true, ...sessionOpts }
-              );
-
-              // If current stock was less than required quantity, set to 0 and alert deficit
-              if (!updatedInv) {
-                const prevInv = await InventoryItem.findById(recipeItem.inventoryItemId).session(session);
-                const availableQty = prevInv ? prevInv.currentStock : 0;
-                const deficitQty = reqQty - availableQty;
-
-                updatedInv = await InventoryItem.findByIdAndUpdate(
-                  recipeItem.inventoryItemId,
-                  { $set: { currentStock: 0 } },
-                  { new: true, ...sessionOpts }
-                );
-
-                console.warn(`⚠️ Stock Deficit Alert: ${prevInv?.name || 'Inventory item'} short by ${deficitQty} ${prevInv?.unit || ''} for Order ${order.orderNumber || order._id}`);
-
-                sendNotification(order.restaurantId, req.io, {
-                  message: `🚨 Stock Deficit Warning: ${prevInv?.name || 'Inventory item'} stock depleted (short by ${deficitQty} ${prevInv?.unit || ''}) during Order ${order.orderNumber || order._id}`,
-                  type: 'alert',
-                  targetRoles: ['owner', 'manager'],
-                  link: '/inventory'
-                });
-              }
-
-              if (updatedInv && updatedInv.currentStock <= updatedInv.lowStockAlert) {
-                sendNotification(order.restaurantId, req.io, {
-                  message: `Low Stock Alert: ${updatedInv.name} is running low (${updatedInv.currentStock} ${updatedInv.unit} left)`,
-                  type: 'alert',
-                  targetRoles: ['owner', 'manager'],
-                  link: '/inventory'
-                });
-              }
-            }
-          }
-        }
-      }
+      await deductOrderInventory(order, session, sessionOpts, req.io);
     }
     await order.save(sessionOpts);
 
@@ -576,7 +688,12 @@ exports.updatePayment = async (req, res, next) => {
       req.io.to(`restaurant_${order.restaurantId}`).emit('tableUpdate', updatedTable);
     }
     if (req.io) {
-      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', { orderId: order._id, status: order.status });
+      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        customerInfo: order.customerInfo
+      });
     }
 
     // When payment completes the order, auto-assign any unassigned orders
@@ -798,11 +915,13 @@ exports.addItemsToOrder = async (req, res, next) => {
     await session.commitTransaction();
 
     if (req.io) {
-      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', { orderId: order._id, status: order.status });
-      const updatedOrder = await Order.findById(order._id)
-        .populate('customerId', 'name phone')
-        .populate('tableId', 'tableNumber');
-      req.io.to(`restaurant_${order.restaurantId}`).emit('newOrder', updatedOrder);
+      req.io.to(`restaurant_${order.restaurantId}`).emit('orderUpdate', {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        customerInfo: order.customerInfo,
+        itemsAdded: true
+      });
     }
     
     res.json({ success: true, data: order });

@@ -1,53 +1,56 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth, BACKEND_URL } from './AuthContext';
+import { useBranch } from './BranchContext';
 
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
   const { user, restaurant } = useAuth();
+  const branchCtx = useBranch();
+  const activeBranch = branchCtx?.activeBranch;
+  const activeRestaurantId = activeBranch?._id || restaurant?._id;
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Only connect if there's a BACKEND_URL (we don't strictly require a user/restaurant to connect,
-    // e.g., CustomerMenu connects without auth, but we join rooms based on what we have).
     const newSocket = io(BACKEND_URL, {
-      withCredentials: true
+      withCredentials: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1500
     });
     setSocket(newSocket);
 
-    newSocket.on('connect', () => {
-      setIsConnected(true);
-    });
+    const onConnect = () => setIsConnected(true);
+    const onDisconnect = () => setIsConnected(false);
 
-    newSocket.on('disconnect', () => {
-      setIsConnected(false);
-    });
+    newSocket.on('connect', onConnect);
+    newSocket.on('disconnect', onDisconnect);
 
     return () => {
+      newSocket.off('connect', onConnect);
+      newSocket.off('disconnect', onDisconnect);
       newSocket.disconnect();
     };
   }, []);
 
-  // Handle joining rooms based on authentication state changes
   useEffect(() => {
     if (socket && isConnected) {
-      if (restaurant?._id) {
-        socket.emit('joinRestaurant', restaurant._id);
+      if (activeRestaurantId) {
+        socket.emit('joinRestaurant', activeRestaurantId);
       }
-      if (user?._id && (user.role === 'kitchen' || user.role === 'staff' || user.role === 'owner')) {
+      if (user?._id && ['kitchen', 'staff', 'owner', 'manager'].includes(user.role)) {
         socket.emit('joinKitchen', user._id);
       }
     }
 
     return () => {
       if (socket && isConnected) {
-        if (restaurant?._id) socket.emit('leaveRestaurant', restaurant._id);
+        if (activeRestaurantId) socket.emit('leaveRestaurant', activeRestaurantId);
         if (user?._id) socket.emit('leaveKitchen', user._id);
       }
     };
-  }, [socket, isConnected, restaurant, user]);
+  }, [socket, isConnected, activeRestaurantId, user?._id, user?.role]);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>

@@ -12,6 +12,8 @@ const userSchema = new mongoose.Schema({
   avatar: { type: String, default: '' },
   isActive: { type: Boolean, default: true },
   lastLogin: { type: Date },
+  resetPasswordToken: { type: String, select: false },
+  resetPasswordExpire: { type: Date, select: false },
   permissions: {
     canManageMenu: { type: Boolean, default: false },
     canManageOrders: { type: Boolean, default: true },
@@ -35,6 +37,8 @@ userSchema.methods.matchPassword = async function(enteredPassword) {
 userSchema.methods.toJSON = function() {
   const obj = this.toObject();
   delete obj.password;
+  delete obj.resetPasswordToken;
+  delete obj.resetPasswordExpire;
   return obj;
 };
 

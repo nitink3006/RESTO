@@ -112,6 +112,13 @@ connectDB().then(async () => {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(helmet({ crossOriginResourcePolicy: false }));
+
+// Attach io to requests before webhooks so payment updates broadcast live
+app.use((req, res, next) => { req.io = io; next(); });
+
+// Razorpay webhook MUST use raw body before express.json() & CSRF protection
+app.use('/api/webhooks', express.raw({ type: 'application/json' }), require('./routes/webhooks'));
+
 app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: true }));
@@ -197,16 +204,9 @@ const apiLimiter = rateLimit({
   message: { success: false, message: 'Too many requests, please try again later.' }
 });
 
-const authLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 20,
-  message: { success: false, message: 'Too many authentication attempts, please try again later.' }
-});
-
 app.use('/api/', apiLimiter);
-app.use('/api/auth', authLimiter);
 
-// Routes
+// Routes (login & register have targeted rate limiters inside routes/auth.js)
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/restaurants', require('./routes/restaurants'));
 app.use('/api/menu', require('./routes/menu'));
@@ -354,6 +354,11 @@ io.on('connection', (socket) => {
     socket.removeAllListeners();
     socket.user = null;
   });
+});
+
+// Unknown API route handler (returns clean JSON instead of HTML)
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ success: false, message: `API endpoint not found: ${req.method} ${req.originalUrl}` });
 });
 
 // Error handling

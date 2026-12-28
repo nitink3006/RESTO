@@ -9,6 +9,12 @@ const createOrderSchema = {
     status: z.string().optional(),
     paymentStatus: z.string().optional(),
     paymentMethod: z.string().optional(),
+    splitPayments: z.array(z.object({
+      customerName: z.string().optional(),
+      method: z.enum(['cash', 'upi', 'card', 'wallet', 'online']),
+      amount: z.number().min(0, "Split amount cannot be negative"),
+      isPaid: z.boolean().optional()
+    })).optional(),
     waiterNotes: z.string().optional(),
     items: z.array(z.object({
       menuItemId: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid Menu Item ID"),
@@ -24,10 +30,13 @@ const createOrderSchema = {
     })).min(1, "Order must contain at least one item"),
     customerInfo: z.object({
       name: z.string().optional(),
-      phone: z.string().regex(/^\d{10}$/, "Invalid phone format").optional()
+      phone: z.string().regex(/^\d{10}$/, "Invalid phone format").optional(),
+      dob: z.string().optional(),
+      anniversary: z.string().optional(),
+      marketingOptIn: z.boolean().optional()
     }).optional(),
     couponCode: z.string().optional(),
-    redeemPoints: z.number().int().positive("Redeem points must be positive").optional()
+    redeemPoints: z.number().int().min(0, "Redeem points cannot be negative").optional()
   })
 };
 

@@ -7,14 +7,15 @@ const Table = require('../models/Table');
 
 const publicLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // limit each IP to 20 requests per windowMs
+  max: 120, // Safe for dozens of guests sharing one restaurant Wi-Fi IP
   message: { success: false, message: 'Too many requests, please try again later.' }
 });
 
 const occupyLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 3, // only allow 3 occupy requests per IP to prevent spamming
-  message: { success: false, message: 'Too many occupy attempts. Please wait.' }
+  max: 10, // Keyed per table + IP so 1 busy dinner rush never locks out other tables
+  keyGenerator: (req) => `occupy:${req.params?.id || 'unknown'}:${req.ip}`,
+  message: { success: false, message: 'Too many occupy attempts for this table. Please wait.' }
 });
 
 const validateRequest = require('../middleware/validateRequest');

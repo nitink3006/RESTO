@@ -1,12 +1,47 @@
 import React from 'react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 
 export default function FloatingCart({ cartCount, cartTotal, setShowCart }) {
   if (cartCount === 0) return null;
 
   return (
-    <div id="floating-cart-btn" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, padding: '14px 20px', background: 'linear-gradient(135deg,#1a1a2e,#2d2d44)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', zIndex: 100, borderRadius: '18px 18px 0 0', boxShadow: '0 -4px 20px rgba(0,0,0,0.15)' }} onClick={() => setShowCart(true)}>
-      <span style={{ fontWeight: 700 }}>{cartCount} item{cartCount > 1 ? 's' : ''} <span style={{ opacity: 0.7, marginLeft: 6 }}>₹{cartTotal.toFixed(0)}</span></span>
-      <span style={{ fontWeight: 700 }}>View Cart →</span>
+    <div style={{
+      position: 'fixed', bottom: 16, left: 0, right: 0, padding: '0 16px',
+      zIndex: 100, pointerEvents: 'none', display: 'flex', justifyContent: 'center'
+    }}>
+      <button
+        id="floating-cart-btn"
+        onClick={() => setShowCart(true)}
+        style={{
+          pointerEvents: 'auto', width: '100%', maxWidth: 648,
+          padding: '13px 18px', border: '1px solid rgba(200, 155, 60, 0.28)', borderRadius: 14,
+          background: '#0c231a', color: '#f4f7f4',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          cursor: 'pointer', boxShadow: '0 14px 32px rgba(12, 35, 26, 0.34)',
+          fontFamily: 'inherit'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 32, height: 32, borderRadius: 8,
+            background: 'linear-gradient(135deg, #c89b3c 0%, #e0b85c 100%)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>
+            <ShoppingBag size={15} color="#0c231a" />
+          </div>
+          <div style={{ textAlign: 'left' }}>
+            <div className="tabular" style={{ fontWeight: 700, fontSize: '0.9rem', lineHeight: 1.2 }}>
+              {cartCount} item{cartCount > 1 ? 's' : ''}
+            </div>
+            <div className="tabular" style={{ fontSize: '0.74rem', color: '#b7c9be' }}>
+              ₹{cartTotal.toFixed(0)} plus taxes
+            </div>
+          </div>
+        </div>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.88rem', color: '#ecc976' }}>
+          View Cart <ArrowRight size={16} />
+        </span>
+      </button>
     </div>
   );
 }

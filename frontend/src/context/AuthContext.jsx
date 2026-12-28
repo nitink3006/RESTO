@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, resetSessionExpiredGuard } from '../services/api';
+import toast from 'react-hot-toast';
+import PageLoader from '../components/PageLoader';
 
 const AuthContext = createContext(null);
 
@@ -54,17 +56,33 @@ export function AuthProvider({ children }) {
   const fetchUser = async () => {
     try {
       const data = await api.getMe();
-      if (data && data.success) {
-        setUser(data.data);
-        const rData = await api.getMyRestaurant();
-        if (rData && rData.success) setRestaurant(rData.data);
+      if (data && data.success && data.data) {
+        const currentUser = data.data;
+        let currentRestaurant = null;
+
+        // Skip restaurant lookup for superadmin
+        if (currentUser.role !== 'superadmin') {
+          const rData = await api.getMyRestaurant();
+          if (rData && rData.success && rData.data) {
+            currentRestaurant = rData.data;
+          } else if (currentUser.restaurantId && typeof currentUser.restaurantId === 'object') {
+            currentRestaurant = currentUser.restaurantId;
+          }
+        }
+
+        // Set restaurant BEFORE user so RoleRoute never sees (user && !restaurant)
+        setRestaurant(currentRestaurant);
+        setUser(currentUser);
+        return { success: true, user: currentUser, restaurant: currentRestaurant };
       } else {
-        setUser(null);
         setRestaurant(null);
+        setUser(null);
+        return { success: false };
       }
     } catch (err) {
-      setUser(null);
       setRestaurant(null);
+      setUser(null);
+      return { success: false };
     } finally {
       setLoading(false);
     }
@@ -74,9 +92,15 @@ export function AuthProvider({ children }) {
     try {
       const data = await api.login({ email, password });
       if (data && data.success) {
+        resetSessionExpiredGuard();
+        toast.dismiss('session-expired');
+        // Hydrate BOTH user & restaurant atomically before exposing user to routes
+        const hydrated = await fetchUser();
+        if (hydrated.success) {
+          return { success: true, user: hydrated.user, restaurant: hydrated.restaurant };
+        }
         setUser(data.data.user);
-        await fetchUser(true);
-        return { success: true };
+        return { success: true, user: data.data.user, restaurant: null };
       }
       return { success: false, message: data?.message || 'Login failed' };
     } catch (err) {
@@ -88,6 +112,8 @@ export function AuthProvider({ children }) {
     try {
       const data = await api.register(userData);
       if (data && data.success) {
+        resetSessionExpiredGuard();
+        toast.dismiss('session-expired');
         setUser(data.data.user);
         return { success: true };
       }
@@ -103,6 +129,7 @@ export function AuthProvider({ children }) {
     } catch (e) {
       console.error(e);
     }
+    toast.dismiss('session-expired');
     setUser(null);
     setRestaurant(null);
     localStorage.removeItem('activeBranchId');
@@ -110,8 +137,8 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, restaurant, setRestaurant, login, register, logout, loading }}>
-      {!loading && children}
+    <AuthContext.Provider value={{ user, restaurant, setRestaurant, fetchUser, login, register, logout, loading }}>
+      {loading ? <PageLoader fullscreen label="RestoOS" sublabel="Starting your workspace..." /> : children}
     </AuthContext.Provider>
   );
 }

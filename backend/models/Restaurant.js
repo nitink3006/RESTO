@@ -51,7 +51,7 @@ const restaurantSchema = new mongoose.Schema({
     },
     surgePricingEnabled: { type: Boolean, default: false },
     surgePricingMultiplier: { type: Number, default: 1.05 },
-    themeColor: { type: String, default: '#ff6b35' },
+    themeColor: { type: String, default: '#0f5132' },
     fontFamily: { type: String, default: 'Inter, sans-serif' }
   },
   subscription: {
