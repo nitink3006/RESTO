@@ -6,7 +6,7 @@ export default function FloatingCart({ cartCount, cartTotal, setShowCart }) {
 
   return (
     <div style={{
-      position: 'fixed', bottom: 16, left: 0, right: 0, padding: '0 16px',
+      position: 'fixed', bottom: 'calc(16px + var(--safe-bottom))', left: 0, right: 0, padding: '0 14px',
       zIndex: 100, pointerEvents: 'none', display: 'flex', justifyContent: 'center'
     }}>
       <button

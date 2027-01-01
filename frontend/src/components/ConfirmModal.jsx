@@ -99,7 +99,7 @@ export function ConfirmProvider({ children }) {
                 <X size={16} />
               </button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary"

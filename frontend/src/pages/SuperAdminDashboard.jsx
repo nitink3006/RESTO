@@ -34,7 +34,7 @@ function ManageModal({ restaurant, onClose, plans }) {
           <button className="btn-icon sm" onClick={onClose}><HiOutlineX size={18} /></button>
         </div>
 
-        <div style={{ background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', padding: 16, marginBottom: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div className="grid-2" style={{ background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', padding: 16, marginBottom: 20, gap: 14 }}>
           <div>
             <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 3 }}>Owner</div>
             <div style={{ fontWeight: 600 }}>{restaurant.ownerId?.name}</div>
@@ -59,7 +59,7 @@ function ManageModal({ restaurant, onClose, plans }) {
 
         <div style={{ marginBottom: 20 }}>
           <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>Account Status</div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               onClick={() => setIsActive(true)}
               className="btn"
@@ -87,7 +87,7 @@ function ManageModal({ restaurant, onClose, plans }) {
 
         <div style={{ marginBottom: 22 }}>
           <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>Subscription Plan</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10 }}>
             {plans.map(p => {
               const selected = plan === p.planId;
               return (
@@ -112,9 +112,9 @@ function ManageModal({ restaurant, onClose, plans }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary btn-lg" style={{ flex: 2 }} onClick={handleSave} disabled={saving}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn btn-secondary btn-lg" style={{ flex: '1 1 120px' }} onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary btn-lg" style={{ flex: '2 1 180px' }} onClick={handleSave} disabled={saving}>
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>

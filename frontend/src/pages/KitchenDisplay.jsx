@@ -186,7 +186,7 @@ export default function KitchenDisplay() {
           </div>
         </div>
       ) : (
-        <div className="kds-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 14, alignItems: 'start' }}>
+        <div className="kds-board-grid">
           {columns.map(col => (
             <div key={col.key} style={{ display: 'flex', flexDirection: 'column' }}>
               <div style={{

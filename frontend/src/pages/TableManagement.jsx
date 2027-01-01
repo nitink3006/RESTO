@@ -152,7 +152,7 @@ export default function TableManagement() {
           <h1 className="page-title">Tables</h1>
           <p className="page-subtitle">Manage floor occupancy, reservations, and waiter assignments.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="header-actions filter-toolbar">
           <div className="search-wrap">
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input
@@ -171,7 +171,7 @@ export default function TableManagement() {
       </div>
 
       {/* Status Summary Row */}
-      <div className="grid-4" style={{ marginBottom: 20 }}>
+      <div className="kpi-grid-4" style={{ marginBottom: 20 }}>
         {[
           { key: 'available', label: 'Available', val: counts.available, color: 'var(--success)' },
           { key: 'occupied', label: 'Occupied', val: counts.occupied, color: 'var(--accent)' },
@@ -199,7 +199,7 @@ export default function TableManagement() {
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16, marginBottom: 20 }}>
+          <div className="auto-grid-compact" style={{ marginBottom: 20 }}>
             {paginatedTables.map(table => {
               const sc = statusMeta[table.status] || statusMeta.available;
               const order = getTableOrder(table);
@@ -351,7 +351,7 @@ function TableDetailModal({ user, table, order, restaurant, waiters, onAssignWai
         </div>
 
         {/* Status Segmented Controls */}
-        <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+        <div className="status-segmented">
           {['available', 'occupied', 'reserved', 'maintenance'].filter(s => {
             if (s === 'reserved' && (table.status === 'occupied' || order)) return false;
             return true;
@@ -382,12 +382,12 @@ function TableDetailModal({ user, table, order, restaurant, waiters, onAssignWai
         <div style={{
           background: 'var(--bg-tertiary)', padding: '12px 14px', borderRadius: 'var(--radius-sm)',
           border: '1px solid var(--border-subtle)', marginBottom: 16,
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap'
         }}>
           <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Assigned Waiter</span>
           {['owner', 'manager', 'superadmin'].includes(user?.role) ? (
             <Dropdown
-              style={{ width: 190 }}
+              style={{ width: 'min(190px, 100%)', flex: '0 1 190px' }}
               value={table.assignedWaiter?._id || table.assignedWaiter || ''}
               onChange={(val) => onAssignWaiter(table._id, val)}
               options={[

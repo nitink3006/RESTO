@@ -73,7 +73,7 @@ export default function Marketing() {
       </div>
 
       {/* Top KPI Row */}
-      <div className="grid-4">
+      <div className="kpi-grid-4">
         {[
           { label: 'Total Audience', value: stats.totalCustomers, icon: <Users size={19} />, color: 'var(--accent)', bg: 'var(--accent-glow)' },
           { label: 'Champions', value: stats.segments.champion || 0, icon: <Award size={19} />, color: 'var(--success)', bg: 'var(--success-bg)' },
@@ -90,7 +90,7 @@ export default function Marketing() {
         ))}
       </div>
 
-      <div className="grid-2" style={{ alignItems: 'start' }}>
+      <div className="dashboard-split" style={{ alignItems: 'start' }}>
         {/* Segmentation */}
         <div className="glass-card">
           <div className="card-header">
@@ -129,7 +129,7 @@ export default function Marketing() {
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>
                 Loyalty Tiers Breakdown
               </div>
-              <div className="grid-4" style={{ gap: 10 }}>
+              <div className="kpi-grid-4" style={{ gap: 10 }}>
                 {[
                   { label: 'Bronze', count: stats.tiers.Bronze, color: '#b46a28' },
                   { label: 'Silver', count: stats.tiers.Silver, color: '#64748b' },

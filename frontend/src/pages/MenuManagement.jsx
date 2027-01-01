@@ -171,8 +171,8 @@ export default function MenuManagement() {
           <h1 className="page-title">Menu Management</h1>
           <p className="page-subtitle tabular">{categories.length} categories · {items.length} dishes · {combos.length} combos</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="search-wrap" style={{ minWidth: 210 }}>
+        <div className="header-actions filter-toolbar">
+          <div className="search-wrap">
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input
               className="input"
@@ -239,7 +239,7 @@ export default function MenuManagement() {
                   <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>{cat.name}</h3>
                   <span className="badge badge-neutral tabular">{catItems.length}</span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 16 }}>
+                <div className="auto-grid-menu">
                   {catItems.map(item => (
                     <div
                       key={item._id}
@@ -367,7 +367,7 @@ export default function MenuManagement() {
               </div>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+            <div className="auto-grid-combos">
               {combos.map(combo => (
                 <div key={combo._id} className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -400,7 +400,7 @@ export default function MenuManagement() {
 
       {/* Categories Tab */}
       {activeTab === 'categories' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 16 }}>
+        <div className="auto-grid-categories">
           {categories.filter(c => c.name.toLowerCase().includes(search.toLowerCase())).map(cat => (
             <div key={cat._id} className="glass-card" style={{ padding: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -425,7 +425,7 @@ export default function MenuManagement() {
 
       {/* Coupons Tab */}
       {activeTab === 'coupons' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
+        <div className="auto-grid-coupons">
           {coupons.length === 0 ? (
             <div className="glass-card" style={{ gridColumn: '1 / -1' }}>
               <div className="empty-state">
@@ -540,8 +540,8 @@ function RecipeModal({ data, inventory, onSave, onClose }) {
             recipe.map((r, idx) => {
               const invItem = inventory.find(i => i._id === r.inventoryItemId) || {};
               return (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                  <div style={{ flex: 1, fontWeight: 600, fontSize: '0.86rem' }}>{invItem.name || 'Unknown Item'}</div>
+                <div key={idx} className="recipe-item-row">
+                  <div style={{ flex: '1 1 140px', minWidth: 0, fontWeight: 600, fontSize: '0.86rem' }}>{invItem.name || 'Unknown Item'}</div>
                   <input
                     type="number" step="0.01" className="input tabular"
                     style={{ width: 88, minHeight: 34 }}
@@ -688,7 +688,7 @@ function ItemModal({ data, categories, allItems, onSave, onClose }) {
           <button className="btn-icon sm" onClick={onClose}><HiOutlineX size={18} /></button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+          <div className="dish-photo-row">
             <div style={{ width: 84, height: 84, background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)', border: '1px dashed var(--border-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative', flexShrink: 0 }}>
               {form.image ? (
                 <img src={form.image.startsWith('http') ? form.image : `${BACKEND_URL}${form.image}`} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -790,7 +790,7 @@ function ItemModal({ data, categories, allItems, onSave, onClose }) {
                       <input className="input" placeholder="Group name (e.g. Size, Crust)" value={c.name} onChange={e => updateCustomization(cIdx, 'name', e.target.value)} />
                       <button type="button" className="btn-icon sm text-danger" onClick={() => removeCustomization(cIdx)}><HiOutlineTrash size={14} /></button>
                     </div>
-                    <div style={{ display: 'flex', gap: 14, marginBottom: 8, fontSize: '0.78rem', color: 'var(--text-secondary)', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 14, marginBottom: 8, fontSize: '0.78rem', color: 'var(--text-secondary)', alignItems: 'center', flexWrap: 'wrap' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <input type="checkbox" checked={c.required} onChange={e => updateCustomization(cIdx, 'required', e.target.checked)} /> Required
                       </label>
@@ -800,8 +800,8 @@ function ItemModal({ data, categories, allItems, onSave, onClose }) {
                       </label>
                     </div>
                     {c.options.map((o, oIdx) => (
-                      <div key={oIdx} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-                        <input className="input" placeholder="Option label" value={o.label} onChange={e => updateOption(cIdx, oIdx, 'label', e.target.value)} style={{ flex: 1 }} />
+                      <div key={oIdx} className="custom-opt-row">
+                        <input className="input" placeholder="Option label" value={o.label} onChange={e => updateOption(cIdx, oIdx, 'label', e.target.value)} style={{ flex: '1 1 140px', minWidth: 0 }} />
                         <input className="input tabular" type="number" placeholder="+₹" value={o.price} onChange={e => updateOption(cIdx, oIdx, 'price', Number(e.target.value))} style={{ width: 88 }} />
                       </div>
                     ))}

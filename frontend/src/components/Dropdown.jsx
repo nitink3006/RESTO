@@ -20,8 +20,8 @@ export default function Dropdown({ value, onChange, options, placeholder = 'Sele
   return (
     <div
       ref={dropdownRef}
-      style={{ position: 'relative', zIndex: isOpen ? 60 : 1, width: style?.width || '100%', ...style }}
-      className={className}
+      style={{ position: 'relative', zIndex: isOpen ? 60 : 1, ...style }}
+      className={`dropdown-root ${className}`.trim()}
     >
       <button
         type="button"

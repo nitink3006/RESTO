@@ -152,7 +152,7 @@ export default function RestaurantSettings() {
       </div>
 
       {activeTab === 'general' && (
-        <div className="glass-card" style={{ padding: 26 }}>
+        <div className="glass-card settings-card-pad">
           <h3 className="section-title" style={{ marginBottom: 20 }}>General Information</h3>
           <div className="grid-2" style={{ gap: 16 }}>
             <div className="input-group"><label>Restaurant Name</label><input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
@@ -170,7 +170,7 @@ export default function RestaurantSettings() {
 
           {currentPlan === 'enterprise' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div style={{ display: 'flex', gap: 16, alignItems: 'center', background: 'var(--bg-tertiary)', padding: 16, borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+              <div className="brand-logo-row" style={{ background: 'var(--bg-tertiary)', padding: 16, borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
                 {form.logo ? (
                   <img src={form.logo.startsWith('http') ? form.logo : `${BACKEND_URL}${form.logo}`} alt="Logo preview" style={{ width: 60, height: 60, borderRadius: 10, objectFit: 'contain', background: '#fff', padding: 4, border: '1px solid var(--border-subtle)' }} />
                 ) : (
@@ -190,9 +190,9 @@ export default function RestaurantSettings() {
               <div className="grid-2" style={{ gap: 16 }}>
                 <div className="input-group">
                   <label>Brand Accent Color</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input type="color" value={form['settings.themeColor']} onChange={e => setForm({ ...form, 'settings.themeColor': e.target.value })} style={{ width: 42, height: 38, border: '1px solid var(--border-default)', borderRadius: 8, cursor: 'pointer', padding: 2, background: 'var(--bg-secondary)' }} />
-                    <input className="input mono" value={form['settings.themeColor']} onChange={e => setForm({ ...form, 'settings.themeColor': e.target.value })} style={{ flex: 1 }} />
+                  <div className="brand-color-row">
+                    <input type="color" value={form['settings.themeColor']} onChange={e => setForm({ ...form, 'settings.themeColor': e.target.value })} style={{ width: 42, height: 38, border: '1px solid var(--border-default)', borderRadius: 8, cursor: 'pointer', padding: 2, background: 'var(--bg-secondary)', flexShrink: 0 }} />
+                    <input className="input mono" value={form['settings.themeColor']} onChange={e => setForm({ ...form, 'settings.themeColor': e.target.value })} style={{ flex: '1 1 120px', minWidth: 0 }} />
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm({ ...form, 'settings.themeColor': '#0f5132' })}>
                       <RotateCcw size={13} /> Reset
                     </button>
@@ -239,15 +239,16 @@ export default function RestaurantSettings() {
       )}
 
       {activeTab === 'qr' && (
-        <div className="glass-card" style={{ padding: 26 }}>
+        <div className="glass-card settings-card-pad">
           <h3 className="section-title" style={{ marginBottom: 20 }}>QR Code & Digital Menu</h3>
-          <div style={{ display: 'flex', gap: 36, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ padding: 18, background: '#fff', borderRadius: 'var(--radius-lg)', display: 'inline-block', marginBottom: 14, border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-sm)' }}>
+          <div className="qr-settings-layout">
+            <div style={{ textAlign: 'center', maxWidth: '100%' }}>
+              <div style={{ padding: 16, background: '#fff', borderRadius: 'var(--radius-lg)', display: 'inline-block', maxWidth: '100%', marginBottom: 14, border: '1px solid var(--border-subtle)', boxShadow: 'var(--shadow-sm)' }}>
                 <QRCodeSVG
                   id="restaurant-qr-code"
                   value={menuUrl}
                   size={210}
+                  style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
                   bgColor="#ffffff"
                   fgColor="#0c231a"
                   level="H"
@@ -283,10 +284,10 @@ export default function RestaurantSettings() {
               </div>
             </div>
 
-            <div style={{ flex: 1, minWidth: 260 }}>
+            <div style={{ flex: '1 1 240px', minWidth: 0 }}>
               <div className="input-group" style={{ marginBottom: 14 }}>
                 <label>Public Menu URL</label>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div className="qr-url-row">
                   <input className="input mono" readOnly value={menuUrl} style={{ color: 'var(--accent)' }} />
                   <button className="btn btn-secondary" onClick={() => { navigator.clipboard.writeText(menuUrl); toast.success('Link copied!'); }}>
                     <Copy size={15} /> Copy
@@ -309,7 +310,7 @@ export default function RestaurantSettings() {
 
       {activeTab === 'billing' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div className="glass-card" style={{ padding: 26, borderTop: '3px solid var(--gold)' }}>
+          <div className="glass-card settings-card-pad" style={{ borderTop: '3px solid var(--gold)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 14 }}>
               <div>
                 <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--gold-text)', marginBottom: 4 }}>
@@ -327,7 +328,7 @@ export default function RestaurantSettings() {
                     : (currentPlan === 'basic' ? 'Core POS, QR menu, GST billing & expenses included.' : 'Full access to plan features for your outlet.')}
                 </p>
               </div>
-              <div style={{ textAlign: 'right' }}>
+              <div className="subscription-price-col">
                 <div className="tabular" style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                   {currentPlan === 'enterprise' ? '₹4,999' : currentPlan === 'pro' ? '₹2,499' : '₹999'}
                   <span style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-muted)' }}>/mo</span>
@@ -339,7 +340,7 @@ export default function RestaurantSettings() {
             </div>
           </div>
 
-          <div className="glass-card" style={{ padding: 26 }}>
+          <div className="glass-card settings-card-pad">
             <h3 className="section-title" style={{ marginBottom: 20 }}>Billing & Tax Configuration</h3>
             <div style={{ maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div className="input-group">
@@ -362,7 +363,7 @@ export default function RestaurantSettings() {
       )}
 
       {activeTab === 'features' && (
-        <div className="glass-card" style={{ padding: 26 }}>
+        <div className="glass-card settings-card-pad">
           <h3 className="section-title" style={{ marginBottom: 20 }}>Operational Features</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {[
@@ -454,7 +455,7 @@ function SecurityTab() {
   };
 
   return (
-    <div className="glass-card" style={{ padding: 26 }}>
+    <div className="glass-card settings-card-pad">
       <h3 className="section-title" style={{ marginBottom: 6 }}>Account Security</h3>
       <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 20 }}>
         Update your password regularly to protect outlet billing and staff settings.
@@ -528,8 +529,8 @@ function BranchesTab({ hqId, currentBranches }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div className="glass-card" style={{ padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div className="glass-card settings-card-pad">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
           <h3 className="section-title">Your Outlets</h3>
           <span className="badge badge-accent tabular">{currentBranches.length} Branch{currentBranches.length !== 1 ? 'es' : ''}</span>
         </div>
@@ -553,7 +554,7 @@ function BranchesTab({ hqId, currentBranches }) {
         )}
       </div>
 
-      <div className="glass-card" style={{ padding: 24 }}>
+      <div className="glass-card settings-card-pad">
         <h3 className="section-title" style={{ marginBottom: 18 }}>Add New Branch</h3>
         <div className="grid-2" style={{ gap: 14, marginBottom: 18 }}>
           <div className="input-group"><label>Branch Name *</label><input className="input" placeholder="Downtown Outlet" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>

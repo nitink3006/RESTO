@@ -28,9 +28,9 @@ export default function CheckoutModal({
       <motion.div
         initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }}
         style={{
-          width: '100%', maxWidth: 520, maxHeight: '88vh', overflowY: 'auto',
+          width: '100%', maxWidth: 520, maxHeight: '90dvh', overflowY: 'auto',
           background: 'var(--bg-secondary)', borderRadius: '20px 20px 0 0',
-          padding: '22px 20px 26px', boxShadow: '0 -12px 40px rgba(0,0,0,0.18)',
+          padding: '22px 18px calc(24px + var(--safe-bottom))', boxShadow: '0 -12px 40px rgba(0,0,0,0.18)',
           border: '1px solid var(--border-subtle)', borderBottom: 'none'
         }}
         onClick={e => e.stopPropagation()}
@@ -85,7 +85,7 @@ export default function CheckoutModal({
                   placeholder="Enter promo code"
                   value={promoCodeInput}
                   onChange={e => setPromoCodeInput(e.target.value.toUpperCase())}
-                  style={{ flex: 1, textTransform: 'uppercase', minHeight: 36 }}
+                  style={{ flex: 1, minWidth: 0, textTransform: 'uppercase', minHeight: 36 }}
                 />
                 <button className="btn btn-secondary" style={{ height: 36 }} onClick={handleApplyPromo}>Apply</button>
               </div>

@@ -76,7 +76,7 @@ export default function Inventory() {
           <h1 className="page-title">Inventory & Stock</h1>
           <p className="page-subtitle">Track raw materials and stock thresholds for {activeBranch.name}.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="header-actions filter-toolbar">
           <div className="search-wrap">
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input

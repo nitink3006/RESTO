@@ -113,8 +113,8 @@ export default function OrderHistory() {
       </div>
 
       {/* Filters Toolbar */}
-      <div className="glass-card" style={{ padding: 14, marginBottom: 18, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div className="search-wrap" style={{ flex: 1, minWidth: 220 }}>
+      <div className="glass-card filter-toolbar" style={{ padding: 14, marginBottom: 18 }}>
+        <div className="search-wrap">
           <span className="search-icon"><HiOutlineSearch size={16} /></span>
           <input className="input" placeholder="Search order #, customer, table..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
@@ -129,37 +129,37 @@ export default function OrderHistory() {
             { value: 'all', label: 'All Time' },
             { value: 'custom', label: 'Custom Range' }
           ]}
-          style={{ width: 138 }}
+          className="filter-dropdown"
         />
         {dateFilter === 'custom' && (
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="date" className="input" style={{ width: 136 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+          <div className="date-range-group">
+            <input type="date" className="input" value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
             <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
-            <input type="date" className="input" style={{ width: 136 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+            <input type="date" className="input" value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
           </div>
         )}
         <Dropdown
           value={statusFilter}
           onChange={setStatusFilter}
           options={[{ value: 'all', label: 'All Statuses' }, ...Object.entries(statusMeta).map(([k, v]) => ({ value: k, label: v.label }))]}
-          style={{ width: 138 }}
+          className="filter-dropdown"
         />
         <Dropdown
           value={waiterFilter}
           onChange={setWaiterFilter}
           options={[{ value: 'all', label: 'All Waiters' }, ...Array.from(new Set(orders.map(o => o.tableId?.assignedWaiter?.name || o.createdBy?.name).filter(Boolean))).map(w => ({ value: w, label: w }))]}
-          style={{ width: 138 }}
+          className="filter-dropdown"
         />
         <Dropdown
           value={kitchenFilter}
           onChange={setKitchenFilter}
           options={[{ value: 'all', label: 'All Chefs' }, ...Array.from(new Set(orders.map(o => o.assignedTo?.name).filter(Boolean))).map(k => ({ value: k, label: k }))]}
-          style={{ width: 138 }}
+          className="filter-dropdown"
         />
       </div>
 
       {/* Summary Cards */}
-      <div className="grid-4" style={{ marginBottom: 20 }}>
+      <div className="kpi-grid-4" style={{ marginBottom: 20 }}>
         {[
           { label: 'Total Orders', val: filtered.length, color: 'var(--secondary)' },
           { label: 'Completed', val: filtered.filter(o => o.status === 'completed').length, color: 'var(--success)' },
@@ -307,9 +307,9 @@ export default function OrderHistory() {
                 <span>Total</span><span className="tabular" style={{ color: 'var(--accent)' }}>₹{Number(selectedOrder.total || 0).toFixed(2)}</span>
               </div>
               {selectedOrder.paymentProviderPaymentId && (
-                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-default)', display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-default)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
                   <span>Payment ID</span>
-                  <span className="mono" style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{selectedOrder.paymentProviderPaymentId}</span>
+                  <span className="mono" style={{ fontWeight: 600, color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{selectedOrder.paymentProviderPaymentId}</span>
                 </div>
               )}
               {selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0 && (
@@ -324,10 +324,9 @@ export default function OrderHistory() {
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="modal-action-row">
               <button
                 className="btn btn-secondary btn-sm"
-                style={{ flex: 1 }}
                 onClick={() => {
                   try {
                     const html = generateBillHTML(selectedOrder, activeBranch);
@@ -342,7 +341,6 @@ export default function OrderHistory() {
               {selectedOrder.paymentStatus === 'paid' && selectedOrder.customerId?.phone && (
                 <button
                   className="btn btn-success btn-sm"
-                  style={{ flex: 1 }}
                   onClick={() => {
                     let text = `*Receipt from ${activeBranch?.name || 'Restaurant'}*\n`;
                     text += `Order ID: #${selectedOrder.orderNumber || selectedOrder._id.slice(-5)}\n`;

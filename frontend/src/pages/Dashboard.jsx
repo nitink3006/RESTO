@@ -136,6 +136,15 @@ export default function Dashboard() {
   const occupiedCount = tables.filter(t => t.status === 'occupied').length;
   const occupancyPct = tables.length > 0 ? Math.round((occupiedCount / tables.length) * 100) : 0;
 
+  const formatChartDate = (raw) => {
+    const str = String(raw || '').trim();
+    if (str.includes(',')) {
+      const [day, rest] = str.split(',').map(s => s.trim());
+      return { top: day, bottom: rest };
+    }
+    return { top: str, bottom: '' };
+  };
+
   return (
     <div className="animate-fadeIn">
       <div className="page-header">
@@ -145,7 +154,7 @@ export default function Dashboard() {
             Live service pulse for <strong style={{ color: 'var(--text-primary)' }}>{activeBranch?.name || 'your restaurant'}</strong> · {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="header-actions">
           <Link to="/invoices" className="btn btn-secondary">
             <FileText size={16} /> Direct Billing
           </Link>
@@ -156,7 +165,7 @@ export default function Dashboard() {
       </div>
 
       {/* Stat Cards */}
-      <div className="grid-4" style={{ marginBottom: 20 }}>
+      <div className="kpi-grid-4" style={{ marginBottom: 20 }}>
         {statCards.map((s, i) => (
           <div key={i} className={`stat-card ${i === 2 ? 'stat-card-featured' : ''}`}>
             <div className="stat-header">
@@ -170,7 +179,7 @@ export default function Dashboard() {
       </div>
 
       {/* Charts Row */}
-      <div className="grid-2" style={{ marginBottom: 20 }}>
+      <div className="dashboard-split" style={{ marginBottom: 20 }}>
         {/* Revenue Chart */}
         <div className="glass-card">
           <div className="card-header">
@@ -183,34 +192,38 @@ export default function Dashboard() {
             </Link>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 190, paddingTop: 12 }}>
-              {(safeStats.last7Days || []).map((d, i) => {
-                const max = Math.max(...(safeStats.last7Days || []).map(x => x.revenue), 1);
-                const isPeak = d.revenue > 0 && d.revenue === max;
-                const pct = d.revenue > 0 ? Math.max((d.revenue / max) * 100, 6) : 3;
-                return (
-                  <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-                    <span className="tabular" style={{ fontSize: '0.68rem', fontWeight: isPeak ? 700 : 600, color: isPeak ? 'var(--gold-text)' : (d.revenue > 0 ? 'var(--text-secondary)' : 'var(--text-muted)') }}>
-                      {d.revenue > 0 ? `₹${d.revenue >= 1000 ? (d.revenue / 1000).toFixed(1) + 'k' : Math.round(d.revenue)}` : '—'}
-                    </span>
-                    <div
-                      title={`${d.date}: ₹${d.revenue.toFixed(0)}${isPeak ? ' (Peak)' : ''}`}
-                      style={{
-                        width: '100%', maxWidth: 38, height: `${pct}%`,
-                        background: isPeak ? 'var(--gold)' : (d.revenue > 0 ? 'var(--ink-solid)' : 'var(--bg-tertiary)'),
-                        borderRadius: '5px 5px 2px 2px',
-                        transition: 'height 0.45s ease',
-                        animation: 'growUp 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards',
-                        animationDelay: `${i * 0.04}s`,
-                        transformOrigin: 'bottom'
-                      }}
-                    />
-                    <span style={{ fontSize: '0.68rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                      {d.date}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="chart-scroll-wrap">
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 200, paddingTop: 12, minWidth: 300 }}>
+                {(safeStats.last7Days || []).map((d, i) => {
+                  const max = Math.max(...(safeStats.last7Days || []).map(x => x.revenue), 1);
+                  const isPeak = d.revenue > 0 && d.revenue === max;
+                  const pct = d.revenue > 0 ? Math.max((d.revenue / max) * 100, 6) : 3;
+                  const lbl = formatChartDate(d.date);
+                  return (
+                    <div key={i} style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                      <span className="tabular" style={{ fontSize: '0.67rem', fontWeight: isPeak ? 700 : 600, color: isPeak ? 'var(--gold-text)' : (d.revenue > 0 ? 'var(--text-secondary)' : 'var(--text-muted)'), whiteSpace: 'nowrap' }}>
+                        {d.revenue > 0 ? `₹${d.revenue >= 1000 ? (d.revenue / 1000).toFixed(1) + 'k' : Math.round(d.revenue)}` : '—'}
+                      </span>
+                      <div
+                        title={`${d.date}: ₹${d.revenue.toFixed(0)}${isPeak ? ' (Peak)' : ''}`}
+                        style={{
+                          width: '100%', maxWidth: 38, height: `${pct}%`,
+                          background: isPeak ? 'var(--gold)' : (d.revenue > 0 ? 'var(--ink-solid)' : 'var(--bg-tertiary)'),
+                          borderRadius: '5px 5px 2px 2px',
+                          transition: 'height 0.45s ease',
+                          animation: 'growUp 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards',
+                          animationDelay: `${i * 0.04}s`,
+                          transformOrigin: 'bottom'
+                        }}
+                      />
+                      <span style={{ fontSize: '0.66rem', lineHeight: 1.2, color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, textAlign: 'center' }}>
+                        <span style={{ display: 'block' }}>{lbl.top}</span>
+                        {lbl.bottom && <span style={{ display: 'block', fontSize: '0.62rem', opacity: 0.82 }}>{lbl.bottom}</span>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -268,7 +281,7 @@ export default function Dashboard() {
       </div>
 
       {/* Bottom 2-Column Balanced Row */}
-      <div className="grid-2" style={{ alignItems: 'start' }}>
+      <div className="dashboard-split" style={{ alignItems: 'start' }}>
         {/* Recent Orders */}
         <div className="glass-card" style={{ overflow: 'hidden' }}>
           <div className="card-header">
@@ -291,16 +304,16 @@ export default function Dashboard() {
                   className="clickable"
                   onClick={() => navigate(`/orders?id=${o._id}`)}
                   style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
-                    padding: '13px 20px',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+                    padding: '13px 16px', flexWrap: 'wrap',
                     borderBottom: i < safeStats.recentOrders.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                     transition: 'background var(--transition-fast)'
                   }}
                   onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
                   onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                 >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                  <div style={{ minWidth: 0, flex: '1 1 170px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3, flexWrap: 'wrap' }}>
                       <span className="mono" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
                         {o.orderNumber?.startsWith('ORD-') ? o.orderNumber : `#${o.orderNumber || o._id.slice(-5)}`}
                       </span>
@@ -337,7 +350,7 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="card-body">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 16 }}>
+              <div className="table-status-mini-grid" style={{ marginBottom: 16 }}>
                 {[
                   { label: 'Available', count: tables.filter(t => t.status === 'available').length, color: 'var(--success)' },
                   { label: 'Occupied', count: tables.filter(t => t.status === 'occupied').length, color: 'var(--accent)' },
@@ -407,7 +420,7 @@ export default function Dashboard() {
               <h3 className="section-title">Quick Actions</h3>
             </div>
             <div className="card-body">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              <div className="quick-actions-grid">
                 {quickActions.map((action, i) => (
                   <Link
                     key={i}

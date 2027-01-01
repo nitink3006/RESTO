@@ -79,7 +79,7 @@ export default function CRM() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
           <Award size={16} color="var(--accent)" /> Loyalty Tier Thresholds
         </div>
-        <div className="grid-4" style={{ gap: 10 }}>
+        <div className="kpi-grid-4" style={{ gap: 10 }}>
           {[
             { name: 'Bronze', desc: 'Default tier · ₹0 – ₹3,000 spend' },
             { name: 'Silver', desc: 'Unlocked at ₹3,000+ spend' },
@@ -101,7 +101,7 @@ export default function CRM() {
       <div className="glass-card" style={{ overflow: 'hidden' }}>
         <div className="card-header">
           <h3 className="section-title"><Users size={17} color="var(--text-muted)" /> Customers <span className="badge badge-neutral tabular">{filteredCustomers.length}</span></h3>
-          <div className="search-wrap" style={{ minWidth: 240 }}>
+          <div className="search-wrap" style={{ flex: '1 1 220px', maxWidth: 320 }}>
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input className="input" placeholder="Search name or phone..." value={search} onChange={e => { setSearch(e.target.value); setCurrentPage(1); }} />
           </div>

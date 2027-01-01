@@ -131,8 +131,8 @@ export default function Expenses() {
       <div className="glass-card" style={{ overflow: 'hidden' }}>
         <div className="card-header">
           <h3 className="section-title"><Wallet size={17} color="var(--text-muted)" /> Expense Ledger</h3>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className="search-wrap" style={{ minWidth: 200 }}>
+          <div className="filter-toolbar" style={{ flex: '1 1 320px', justifyContent: 'flex-end' }}>
+            <div className="search-wrap">
               <span className="search-icon"><HiOutlineSearch size={16} /></span>
               <input
                 className="input"
@@ -152,13 +152,13 @@ export default function Expenses() {
                 { value: 'all', label: 'All Time' },
                 { value: 'custom', label: 'Custom Range' }
               ]}
-              style={{ width: 140 }}
+              className="filter-dropdown"
             />
             {dateFilter === 'custom' && (
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input type="date" className="input" style={{ width: 138 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+              <div className="date-range-group">
+                <input type="date" className="input" value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
                 <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
-                <input type="date" className="input" style={{ width: 138 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+                <input type="date" className="input" value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
               </div>
             )}
           </div>

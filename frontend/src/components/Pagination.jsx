@@ -9,17 +9,31 @@ export default function Pagination({ currentPage, totalItems, itemsPerPage, onPa
   const start = ((currentPage - 1) * itemsPerPage) + 1;
   const end = Math.min(currentPage * itemsPerPage, totalItems);
 
+  const getPageNumbers = () => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const left = Math.max(2, currentPage - 1);
+    const right = Math.min(totalPages - 1, currentPage + 1);
+    if (left > 2) pages.push('...');
+    for (let i = left; i <= right; i++) pages.push(i);
+    if (right < totalPages - 1) pages.push('...');
+    pages.push(totalPages);
+    return pages;
+  };
+
   return (
     <div style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      flexWrap: 'wrap', gap: 12, padding: '12px 20px',
+      flexWrap: 'wrap', gap: 10, padding: '12px 16px',
       borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-tertiary)'
     }}>
-      <div className="tabular" style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+      <div className="tabular" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
         Showing <strong style={{ color: 'var(--text-primary)' }}>{start}–{end}</strong> of{' '}
         <strong style={{ color: 'var(--text-primary)' }}>{totalItems}</strong> results
       </div>
-      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
@@ -35,7 +49,14 @@ export default function Pagination({ currentPage, totalItems, itemsPerPage, onPa
           <HiOutlineChevronLeft size={15} />
         </button>
 
-        {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => {
+        {getPageNumbers().map((page, idx) => {
+          if (page === '...') {
+            return (
+              <span key={`dots-${idx}`} style={{ padding: '0 4px', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                …
+              </span>
+            );
+          }
           const active = currentPage === page;
           return (
             <button

@@ -116,7 +116,7 @@ export default function LegalPage({ type = 'privacy' }) {
           ))}
         </div>
 
-        <div className="surface-card animate-slideUp" style={{ padding: '32px 30px', borderTop: '3px solid var(--gold)' }}>
+        <div className="surface-card animate-slideUp legal-card-pad" style={{ borderTop: '3px solid var(--gold)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
             <div style={{
               width: 40, height: 40, borderRadius: 10,

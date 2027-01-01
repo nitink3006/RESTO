@@ -13,10 +13,9 @@ export default function NotFound() {
       justifyContent: 'center',
       padding: 24
     }}>
-      <div className="surface-card animate-slideUp" style={{
+      <div className="surface-card animate-slideUp notfound-card-pad" style={{
         width: '100%',
         maxWidth: 460,
-        padding: '40px 32px',
         textAlign: 'center',
         borderTop: '3px solid var(--gold)'
       }}>

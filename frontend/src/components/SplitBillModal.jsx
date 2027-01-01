@@ -82,9 +82,9 @@ export default function SplitBillModal({ order, onSave, onClose }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {splits.map((s) => (
-            <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div key={s.id} className="split-row">
               <Dropdown
-                style={{ flex: 1 }}
+                style={{ flex: 1, minWidth: 110 }}
                 value={s.method}
                 onChange={(val) => handleChange(s.id, 'method', val)}
                 options={[
@@ -93,7 +93,7 @@ export default function SplitBillModal({ order, onSave, onClose }) {
                   { label: 'Card', value: 'card' }
                 ]}
               />
-              <div style={{ position: 'relative', flex: 1 }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 100 }}>
                 <span style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '0.86rem', fontWeight: 600 }}>₹</span>
                 <input
                   type="number"
@@ -119,8 +119,8 @@ export default function SplitBillModal({ order, onSave, onClose }) {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button type="button" className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={handleAddSplit}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary btn-sm" style={{ flex: '1 1 110px' }} onClick={handleAddSplit}>
             <HiOutlinePlus size={15} /> Add Method
           </button>
           {splits.length >= 2 && (
@@ -142,7 +142,7 @@ export default function SplitBillModal({ order, onSave, onClose }) {
           background: isSettled ? 'var(--success-bg)' : 'var(--warning-bg)',
           border: `1px solid ${isSettled ? 'var(--success-border)' : 'var(--warning-border)'}`,
           borderRadius: 'var(--radius-md)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8
         }}>
           <span style={{ fontSize: '0.85rem', fontWeight: 600, color: isSettled ? 'var(--success)' : 'var(--warning)' }}>
             {hasInvalidAmount
@@ -154,9 +154,9 @@ export default function SplitBillModal({ order, onSave, onClose }) {
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-          <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary" style={{ flex: 2 }} onClick={handleSave} disabled={!isSettled}>
+        <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" style={{ flex: '1 1 100px' }} onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary" style={{ flex: '2 1 160px' }} onClick={handleSave} disabled={!isSettled}>
             Complete Payment
           </button>
         </div>

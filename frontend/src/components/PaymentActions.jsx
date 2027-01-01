@@ -116,7 +116,7 @@ export default function PaymentActions({
             <Banknote size={15} /> Pay Cash at Table
           </button>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div className="payment-secondary-grid">
             <button
               type="button"
               className="btn btn-success btn-sm"

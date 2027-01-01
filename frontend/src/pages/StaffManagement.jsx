@@ -156,8 +156,8 @@ export default function StaffManagement() {
           <h1 className="page-title">Staff Management</h1>
           <p className="page-subtitle">Manage front-of-house waiters, kitchen chefs, and table assignments.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="search-wrap" style={{ minWidth: 230 }}>
+        <div className="header-actions filter-toolbar">
+          <div className="search-wrap">
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input
               className="input"

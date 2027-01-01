@@ -96,11 +96,30 @@ export default function DashboardLayout() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowCommandPalette(prev => !prev);
+      } else if (e.key === 'Escape') {
+        setSidebarOpen(false);
+        setShowNotifications(false);
+        setShowBranchDropdown(false);
       }
     };
+    const handleResize = () => {
+      if (window.innerWidth > 1024) setSidebarOpen(false);
+    };
     window.addEventListener('keydown', handleGlobalShortcut);
-    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalShortcut);
+      window.removeEventListener('resize', handleResize);
+    };
   }, []);
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => { document.body.style.overflow = prev; };
+    }
+  }, [sidebarOpen]);
 
   const loadActiveOrderCount = async () => {
     if (!activeBranch?._id || user?.role === 'superadmin') return;
@@ -435,7 +454,7 @@ export default function DashboardLayout() {
 
       <main className="main-content">
         <header className="top-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div className="topbar-left">
             <button
               className="btn-icon"
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -447,18 +466,13 @@ export default function DashboardLayout() {
             </button>
 
             {user?.role === 'owner' ? (
-              <div style={{ position: 'relative' }}>
+              <div style={{ position: 'relative', minWidth: 0, maxWidth: '100%' }}>
                 <button
                   onClick={() => setShowBranchDropdown(!showBranchDropdown)}
+                  className="topbar-branch-btn"
                   style={{
-                    display: 'flex', alignItems: 'center', gap: 8,
-                    padding: '0 12px', height: 36,
-                    background: 'var(--bg-secondary)',
                     border: `1px solid ${showBranchDropdown ? 'var(--accent)' : 'var(--border-default)'}`,
                     boxShadow: showBranchDropdown ? '0 0 0 3px var(--accent-glow)' : 'var(--shadow-xs)',
-                    color: 'var(--text-primary)', fontWeight: 600, fontSize: '0.85rem',
-                    borderRadius: 'var(--radius-sm)', cursor: 'pointer', maxWidth: 260,
-                    transition: 'all var(--transition-fast)'
                   }}
                 >
                   <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
@@ -470,7 +484,7 @@ export default function DashboardLayout() {
                   <HiOutlineChevronDown
                     size={15}
                     style={{
-                      marginLeft: 4, color: 'var(--text-muted)', flexShrink: 0,
+                      marginLeft: 2, color: 'var(--text-muted)', flexShrink: 0,
                       transform: showBranchDropdown ? 'rotate(180deg)' : 'rotate(0)',
                       transition: 'transform var(--transition-fast)'
                     }}
@@ -481,13 +495,12 @@ export default function DashboardLayout() {
                   <>
                     <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowBranchDropdown(false)} />
                     <div
-                      className="animate-slideDown"
+                      className="animate-slideDown branch-dropdown-panel"
                       style={{
-                        position: 'absolute', top: 'calc(100% + 6px)', left: 0, width: 272,
                         background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
                         borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
                         zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column',
-                        maxHeight: '60vh'
+                        maxHeight: '60dvh'
                       }}
                     >
                       <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-tertiary)' }}>
@@ -545,18 +558,19 @@ export default function DashboardLayout() {
                   display: 'flex', alignItems: 'center', gap: 8,
                   background: 'var(--bg-tertiary)', padding: '6px 12px',
                   borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)',
-                  fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)'
+                  fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)',
+                  minWidth: 0, maxWidth: '100%'
                 }}>
                   {activeBranch?.isHQ
-                    ? <HiOutlineOfficeBuilding size={16} className="text-accent" />
-                    : <HiOutlineLocationMarker size={16} className="text-accent" />}
+                    ? <HiOutlineOfficeBuilding size={16} className="text-accent" style={{ flexShrink: 0 }} />
+                    : <HiOutlineLocationMarker size={16} className="text-accent" style={{ flexShrink: 0 }} />}
                   <span className="truncate">{activeBranch?.name || restaurant?.name}</span>
                 </div>
               )
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+          <div className="topbar-right">
             <button
               type="button"
               className="topbar-cmd-trigger"
@@ -571,19 +585,16 @@ export default function DashboardLayout() {
             <span className="topbar-clock" title="Local service time">{clockText}</span>
             {user?.role !== 'superadmin' && (
               <span
+                className="topbar-live-pill"
                 title={isConnected ? 'Real-time updates active' : 'Reconnecting to server...'}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 5,
-                  fontSize: '0.75rem', fontWeight: 500,
-                  color: isConnected ? 'var(--text-muted)' : 'var(--warning)'
-                }}
+                style={{ color: isConnected ? 'var(--text-muted)' : 'var(--warning)' }}
               >
                 <span style={{
-                  width: 6, height: 6, borderRadius: '50%',
+                  width: 6, height: 6, borderRadius: '50%', flexShrink: 0,
                   background: isConnected ? '#16a34a' : 'var(--warning)',
                   animation: isConnected ? 'none' : 'pulse 1.5s infinite'
                 }} />
-                {isConnected ? 'Live' : 'Syncing'}
+                <span className="topbar-live-text">{isConnected ? 'Live' : 'Syncing'}</span>
               </span>
             )}
             {activeBranch?.subscription?.plan && user?.role !== 'superadmin' && (
@@ -623,12 +634,11 @@ export default function DashboardLayout() {
               <>
                 <div style={{ position: 'fixed', inset: 0, zIndex: 90 }} onClick={() => setShowNotifications(false)} />
                 <div
-                  className="animate-slideDown"
+                  className="animate-slideDown dropdown-panel-right"
                   style={{
-                    position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 340, maxWidth: '90vw',
                     background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
                     borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
-                    zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '75vh'
+                    zIndex: 100, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '75dvh'
                   }}
                 >
                   <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-tertiary)' }}>

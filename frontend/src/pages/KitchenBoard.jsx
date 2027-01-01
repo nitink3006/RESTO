@@ -131,7 +131,7 @@ export default function KitchenBoard() {
           <h1 className="page-title">Kitchen Workload Board</h1>
           <p className="page-subtitle">Balance and reassign active tickets across kitchen staff.</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="header-actions">
           <span className="badge badge-success" style={{ padding: '6px 12px', fontSize: '0.78rem' }}>
             <Zap size={13} /> Auto-Assign Active
           </span>
@@ -170,7 +170,7 @@ export default function KitchenBoard() {
           </div>
         </div>
       ) : (
-        <div className="kds-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(board.length, 3)}, minmax(0, 1fr))`, gap: 16 }}>
+        <div className="workload-board-grid">
           {board.map(col => {
             const loadLevel = col.stats.total > 5 ? 'overloaded' : col.stats.total > 2 ? 'busy' : 'normal';
             const loadColor = loadLevel === 'overloaded' ? 'var(--danger)' : loadLevel === 'busy' ? 'var(--warning)' : 'var(--success)';

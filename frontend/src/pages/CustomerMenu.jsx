@@ -322,8 +322,7 @@ export default function CustomerMenu() {
   if (loading) return <PageLoader fullscreen label="Loading Menu" sublabel="Fetching fresh dishes..." />;
   if (!restaurant) return <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', gap: 8 }}><h2>Restaurant not found</h2><p style={{ color: 'var(--text-muted)' }}>Please check your QR code link.</p></div>;
 
-  const pageShellStyle = { minHeight: '100vh', background: 'var(--bg-primary)' };
-  const containerStyle = { width: '100%', maxWidth: 680, margin: '0 auto', minHeight: '100vh', background: 'var(--bg-secondary)', borderLeft: '1px solid var(--border-subtle)', borderRight: '1px solid var(--border-subtle)' };
+  const pageShellStyle = { minHeight: '100dvh', background: 'var(--bg-primary)' };
 
   // ==================== TRACKING VIEW ====================
   if (view === 'tracking' && placedOrder) {
@@ -332,8 +331,8 @@ export default function CustomerMenu() {
     const tableNum = placedOrder.tableId?.tableNumber || customer?.tableNumber;
 
     return (
-      <div style={{ ...pageShellStyle, padding: '24px 16px' }}>
-        <div className="surface-card animate-slideUp" style={{ maxWidth: 480, margin: '0 auto', padding: '26px 22px' }}>
+      <div style={{ ...pageShellStyle, padding: '20px 14px calc(24px + var(--safe-bottom))' }}>
+        <div className="surface-card animate-slideUp guest-card" style={{ maxWidth: 480 }}>
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <div style={{
               width: 52, height: 52, borderRadius: 14, margin: '0 auto 12px',
@@ -375,7 +374,7 @@ export default function CustomerMenu() {
                 const done = statusIndex > stepIdx;
                 const active = statusIndex === stepIdx;
                 return (
-                  <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 58 }}>
+                  <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, minWidth: 0 }}>
                     <div style={{
                       width: 30, height: 30, borderRadius: '50%',
                       background: done || active ? 'var(--accent)' : 'var(--bg-secondary)',
@@ -494,8 +493,8 @@ export default function CustomerMenu() {
   if (view === 'welcome') {
     const hasTableFromUrl = new URLSearchParams(window.location.search).get('tableId') || new URLSearchParams(window.location.search).get('tableNumber');
     return (
-      <div style={{ ...pageShellStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px' }}>
-        <div className="surface-card animate-slideUp" style={{ width: '100%', maxWidth: 440, padding: '32px 24px', textAlign: 'center' }}>
+      <div style={{ ...pageShellStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 14px calc(24px + var(--safe-bottom))' }}>
+        <div className="surface-card animate-slideUp guest-card" style={{ maxWidth: 440, textAlign: 'center' }}>
           {restaurant.logo ? (
             <img
               src={restaurant.logo.startsWith('http') ? restaurant.logo : `${BACKEND_URL}${restaurant.logo}`}
@@ -546,7 +545,7 @@ export default function CustomerMenu() {
             {!hasTableFromUrl ? (
               <div className="input-group">
                 <label>Select Your Table</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 8, marginTop: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 8, marginTop: 4 }}>
                   {tables.filter(t => !t.status || t.status === 'available').map(t => {
                     const selected = String(customer.tableNumber) === String(t.tableNumber);
                     return (
@@ -614,16 +613,10 @@ export default function CustomerMenu() {
 
   return (
     <div style={pageShellStyle}>
-      <div style={containerStyle}>
+      <div className="guest-shell">
         {/* Sticky Header */}
-        <header style={{
-          padding: '11px 16px', height: 62,
-          background: 'var(--bg-topbar)', backdropFilter: 'blur(12px)',
-          borderBottom: '1px solid var(--border-subtle)',
-          position: 'sticky', top: 0, zIndex: 50,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <header className="guest-sticky-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
             {restaurant.logo ? (
               <img src={restaurant.logo.startsWith('http') ? restaurant.logo : `${BACKEND_URL}${restaurant.logo}`} alt="Logo" style={{ width: 36, height: 36, borderRadius: 9, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid var(--border-subtle)', flexShrink: 0 }} />
             ) : (
@@ -646,7 +639,7 @@ export default function CustomerMenu() {
                   value={restaurant.slug}
                   onChange={e => navigate(`/menu/${e.target.value}`)}
                   className="select"
-                  style={{ height: 32, minHeight: 32, padding: '0 26px 0 10px', fontSize: '0.76rem', width: 'auto' }}
+                  style={{ height: 32, minHeight: 32, padding: '0 26px 0 10px', fontSize: '0.76rem', width: 'auto', maxWidth: 128 }}
                 >
                   {publicBranches.map(b => <option key={b._id} value={b.slug}>{b.name}</option>)}
                 </select>
@@ -676,7 +669,7 @@ export default function CustomerMenu() {
             </div>
             <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: '0 16px 14px', scrollbarWidth: 'none' }}>
               {coupons.map(coupon => (
-                <div key={`cp_${coupon._id}`} className="surface-card" style={{ minWidth: 215, padding: 14, flexShrink: 0, borderLeft: '3px solid var(--info)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div key={`cp_${coupon._id}`} className="surface-card guest-offer-card" style={{ padding: 14, borderLeft: '3px solid var(--info)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span className="badge badge-info" style={{ width: 'fit-content' }}><Tag size={10} /> Offer</span>
                   <div className="tabular" style={{ fontSize: '1.2rem', fontWeight: 800 }}>{coupon.discountType === 'percentage' ? `${coupon.discountValue}% OFF` : `₹${coupon.discountValue} OFF`}</div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{coupon.minOrderValue > 0 ? `Min order ₹${coupon.minOrderValue}` : 'No minimum order'}</div>
@@ -692,7 +685,7 @@ export default function CustomerMenu() {
               {mealOfDay.map(item => {
                 const ci = cart.find(c => c.menuItemId === item._id);
                 return (
-                  <div key={`sp_${item._id}`} className="surface-card" style={{ minWidth: 240, overflow: 'hidden', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+                  <div key={`sp_${item._id}`} className="surface-card guest-offer-card" style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                     {item.image && (
                       <div style={{ height: 112, position: 'relative', background: 'var(--bg-tertiary)' }}>
                         <img src={item.image.startsWith('http') ? item.image : `${BACKEND_URL}${item.image}`} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -718,7 +711,7 @@ export default function CustomerMenu() {
               {combos.map(combo => {
                 const comboAdded = cart.some(c => c.isCombo === combo.name);
                 return (
-                  <div key={`co_${combo._id}`} className="surface-card" style={{ minWidth: 240, padding: 14, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div key={`co_${combo._id}`} className="surface-card guest-offer-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{combo.name}</span>
                       <span className="badge badge-accent">Combo</span>
@@ -751,10 +744,10 @@ export default function CustomerMenu() {
                   <motion.div
                     initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
                     key={item._id}
-                    style={{ display: 'flex', gap: 14, padding: '16px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)', alignItems: 'center' }}
+                    className="guest-menu-item-row"
                   >
                     {item.image && (
-                      <div style={{ width: 84, height: 84, borderRadius: 12, overflow: 'hidden', flexShrink: 0, background: 'var(--bg-tertiary)', position: 'relative' }}>
+                      <div className="guest-menu-item-thumb">
                         <img src={item.image.startsWith('http') ? item.image : `${BACKEND_URL}${item.image}`} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                         {item.isBestseller && <span className="badge" style={{ position: 'absolute', top: 4, left: 4, background: 'rgba(15,23,42,0.8)', color: '#fbbf24', border: 'none', fontSize: '0.58rem', padding: '2px 5px' }}>Best</span>}
                       </div>
@@ -800,7 +793,7 @@ export default function CustomerMenu() {
 
         {/* Recommendations Toast */}
         {showRecommendations && (
-          <div style={{ position: 'fixed', bottom: cartCount > 0 ? 84 : 14, left: 14, right: 14, maxWidth: 648, margin: '0 auto', background: 'var(--bg-secondary)', borderRadius: 12, padding: 12, boxShadow: 'var(--shadow-lg)', border: '1px solid var(--border-subtle)', zIndex: 95 }}>
+          <div style={{ position: 'fixed', bottom: cartCount > 0 ? 'calc(84px + var(--safe-bottom))' : 'calc(14px + var(--safe-bottom))', left: 14, right: 14, maxWidth: 648, margin: '0 auto', background: 'var(--bg-secondary)', borderRadius: 12, padding: 12, boxShadow: 'var(--shadow-lg)', border: '1px solid var(--border-subtle)', zIndex: 95 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5 }}><Info size={13} /> Goes well with</span>
               <button className="btn-icon sm" style={{ width: 22, height: 22 }} onClick={() => setShowRecommendations(null)}><X size={14} /></button>
@@ -835,7 +828,7 @@ export default function CustomerMenu() {
       {/* Customization Bottom Sheet */}
       {customizationItem && (
         <div className="modal-overlay" style={{ alignItems: 'flex-end', padding: 0 }} onClick={() => setCustomizationItem(null)}>
-          <div style={{ background: 'var(--bg-secondary)', width: '100%', maxWidth: 520, maxHeight: '85vh', borderRadius: '20px 20px 0 0', padding: '22px 20px 26px', display: 'flex', flexDirection: 'column', border: '1px solid var(--border-subtle)' }} onClick={e => e.stopPropagation()}>
+          <div style={{ background: 'var(--bg-secondary)', width: '100%', maxWidth: 520, maxHeight: '88dvh', borderRadius: '20px 20px 0 0', padding: '22px 20px calc(24px + var(--safe-bottom))', display: 'flex', flexDirection: 'column', border: '1px solid var(--border-subtle)' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header" style={{ marginBottom: 14 }}>
               <div>
                 <h3 className="modal-title">{customizationItem.name}</h3>

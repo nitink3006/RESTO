@@ -225,11 +225,11 @@ export default function ManualInvoice() {
         </div>
       </div>
 
-      <div className="pos-layout" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', alignItems: 'start', gap: 20 }}>
+      <div className="pos-layout">
         {/* Left: Product Catalog */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
-          <div className="glass-card" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
-            <div className="search-wrap" style={{ flex: 1 }}>
+          <div className="glass-card" style={{ padding: 12, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="search-wrap" style={{ flex: '1 1 180px' }}>
               <span className="search-icon"><HiOutlineSearch size={16} /></span>
               <input
                 className="input"
@@ -246,7 +246,7 @@ export default function ManualInvoice() {
             </button>
           </div>
 
-          <div style={{ overflowX: 'auto', paddingBottom: 2 }}>
+          <div style={{ maxWidth: '100%', overflowX: 'auto', paddingBottom: 2 }}>
             <div className="tabs">
               {menu.map(cat => (
                 <button
@@ -260,7 +260,7 @@ export default function ManualInvoice() {
             </div>
           </div>
 
-          <div style={{ maxHeight: 'calc(100vh - 250px)', overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(165px, 1fr))', gap: 12, paddingRight: 4 }}>
+          <div className="pos-catalog-scroll auto-grid-pos">
             {filteredMenu.filter(c => !activeCategory || c._id === activeCategory).map(cat => (
               cat.items.map(item => (
                 <div
@@ -303,7 +303,7 @@ export default function ManualInvoice() {
         </div>
 
         {/* Right: Invoice Panel */}
-        <div className="glass-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14, position: 'sticky', top: 76, maxHeight: 'calc(100vh - 96px)', overflowY: 'auto' }}>
+        <div id="pos-bill-panel" className="glass-card pos-bill-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-subtle)', paddingBottom: 12 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Current Bill</h3>
             <span className="badge badge-neutral tabular">{items.reduce((s, i) => s + i.quantity, 0)} items</span>
@@ -457,6 +457,35 @@ export default function ManualInvoice() {
           </div>
         </div>
       </div>
+
+      {items.length > 0 && (
+        <button
+          type="button"
+          className="pos-mobile-bill-bar"
+          onClick={() => document.getElementById('pos-bill-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          style={{
+            position: 'fixed',
+            bottom: 'calc(14px + var(--safe-bottom))',
+            left: 14,
+            right: 14,
+            zIndex: 45,
+            background: '#0c231a',
+            color: '#f4f7f4',
+            border: '1px solid rgba(200, 155, 60, 0.35)',
+            borderRadius: 12,
+            padding: '12px 16px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            boxShadow: '0 12px 28px rgba(12, 35, 26, 0.32)',
+            fontWeight: 700,
+            fontSize: '0.88rem',
+            cursor: 'pointer'
+          }}
+        >
+          <span className="tabular">{items.reduce((s, i) => s + i.quantity, 0)} items · ₹{total.toFixed(0)}</span>
+          <span style={{ color: '#ecc976' }}>View Bill ↓</span>
+        </button>
+      )}
 
       {showTableModal && (
         <div className="modal-overlay" onClick={() => setShowTableModal(false)}>

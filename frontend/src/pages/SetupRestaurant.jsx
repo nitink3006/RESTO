@@ -106,7 +106,7 @@ export default function SetupRestaurant() {
         </div>
 
         {/* Stepper */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 24 }}>
+        <div className="setup-stepper">
           {steps.map((s, idx) => {
             const done = step > s.id;
             const active = step === s.id;
@@ -118,13 +118,13 @@ export default function SetupRestaurant() {
                   background: active ? 'var(--accent-glow)' : done ? 'var(--success-bg)' : 'var(--bg-secondary)',
                   border: `1px solid ${active ? 'var(--accent-border)' : done ? 'var(--success-border)' : 'var(--border-subtle)'}`,
                   color: active ? 'var(--accent)' : done ? 'var(--success)' : 'var(--text-muted)',
-                  fontSize: '0.8rem', fontWeight: 600
+                  fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap'
                 }}>
                   {done ? <Check size={14} /> : s.icon}
                   <span>{s.label}</span>
                 </div>
                 {idx < steps.length - 1 && (
-                  <div style={{ width: 24, height: 1, background: step > s.id ? 'var(--success)' : 'var(--border-default)' }} />
+                  <div className="setup-stepper-line" style={{ background: step > s.id ? 'var(--success)' : 'var(--border-default)' }} />
                 )}
               </div>
             );
@@ -132,7 +132,7 @@ export default function SetupRestaurant() {
         </div>
 
         {/* Card */}
-        <div className="surface-card" style={{ padding: 28, borderTop: '3px solid var(--gold)', boxShadow: 'var(--shadow-sm)' }}>
+        <div className="surface-card setup-card-pad" style={{ borderTop: '3px solid var(--gold)', boxShadow: 'var(--shadow-sm)' }}>
           <form onSubmit={handleSubmit}>
             {step === 1 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -221,7 +221,7 @@ export default function SetupRestaurant() {
                         cursor: 'pointer', transition: 'all var(--transition-fast)'
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <h3 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>{p.name}</h3>

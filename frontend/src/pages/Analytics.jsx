@@ -86,6 +86,15 @@ export default function Analytics() {
     toast.success('Analytics report downloaded!');
   };
 
+  const formatChartDate = (raw) => {
+    const str = String(raw || '').trim();
+    if (str.includes(',')) {
+      const [day, rest] = str.split(',').map(s => s.trim());
+      return { top: day, bottom: rest };
+    }
+    return { top: str, bottom: '' };
+  };
+
   return (
     <div className="animate-fadeIn">
       <div className="page-header">
@@ -93,7 +102,7 @@ export default function Analytics() {
           <h1 className="page-title">Analytics</h1>
           <p className="page-subtitle">Revenue trends, peak hours, and performance for {restaurant?.name}.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="header-actions filter-toolbar">
           <Dropdown
             value={dateFilter}
             onChange={setDateFilter}
@@ -105,13 +114,13 @@ export default function Analytics() {
               { value: 'all', label: 'All Time' },
               { value: 'custom', label: 'Custom Range' }
             ]}
-            style={{ width: 145 }}
+            className="filter-dropdown"
           />
           {dateFilter === 'custom' && (
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="date" className="input" style={{ width: 138 }} value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
+            <div className="date-range-group">
+              <input type="date" className="input" value={customDateRange.start} onChange={e => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))} />
               <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
-              <input type="date" className="input" style={{ width: 138 }} value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
+              <input type="date" className="input" value={customDateRange.end} onChange={e => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))} />
             </div>
           )}
           <button className="btn btn-primary" onClick={downloadReport}>
@@ -121,7 +130,7 @@ export default function Analytics() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid-4" style={{ marginBottom: 20 }}>
+      <div className="kpi-grid-4" style={{ marginBottom: 20 }}>
         {[
           { label: 'Total Revenue', value: `₹${summary.totalRevenue.toFixed(0)}`, icon: <HiOutlineCurrencyRupee size={20} />, color: 'var(--success)', bg: 'var(--success-bg)' },
           { label: 'Total Orders', value: summary.totalOrders, icon: <HiOutlineShoppingCart size={20} />, color: 'var(--secondary)', bg: 'var(--secondary-bg)' },
@@ -139,34 +148,40 @@ export default function Analytics() {
       </div>
 
       {/* Charts */}
-      <div className="grid-2" style={{ marginBottom: 20 }}>
+      <div className="dashboard-split" style={{ marginBottom: 20 }}>
         <div className="glass-card">
           <div className="card-header">
             <h3 className="section-title">Revenue Trend</h3>
             <span className="badge badge-neutral">Daily</span>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 190 }}>
-              {revenueByDay.map((d, i) => {
-                const isPeak = d.revenue > 0 && d.revenue === maxRevenue;
-                const pct = d.revenue > 0 ? Math.max((d.revenue / maxRevenue) * 100, 6) : 3;
-                return (
-                  <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-                    <span className="tabular" style={{ fontSize: '0.66rem', color: isPeak ? 'var(--gold-text)' : (d.revenue > 0 ? 'var(--text-secondary)' : 'var(--text-muted)'), fontWeight: isPeak ? 700 : 600 }}>
-                      {d.revenue > 0 ? `₹${d.revenue >= 1000 ? (d.revenue / 1000).toFixed(1) + 'k' : d.revenue.toFixed(0)}` : '—'}
-                    </span>
-                    <div
-                      title={`₹${d.revenue.toFixed(2)}${isPeak ? ' (Peak)' : ''}`}
-                      style={{
-                        width: '100%', maxWidth: 38, height: `${pct}%`,
-                        background: isPeak ? 'var(--gold)' : (d.revenue > 0 ? 'var(--ink-solid)' : 'var(--bg-tertiary)'),
-                        borderRadius: '5px 5px 2px 2px', transition: 'height 0.45s ease'
-                      }}
-                    />
-                    <span style={{ fontSize: '0.66rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, textAlign: 'center' }}>{d.date}</span>
-                  </div>
-                );
-              })}
+            <div className="chart-scroll-wrap">
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 200, minWidth: 300 }}>
+                {revenueByDay.map((d, i) => {
+                  const isPeak = d.revenue > 0 && d.revenue === maxRevenue;
+                  const pct = d.revenue > 0 ? Math.max((d.revenue / maxRevenue) * 100, 6) : 3;
+                  const lbl = formatChartDate(d.date);
+                  return (
+                    <div key={i} style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                      <span className="tabular" style={{ fontSize: '0.65rem', color: isPeak ? 'var(--gold-text)' : (d.revenue > 0 ? 'var(--text-secondary)' : 'var(--text-muted)'), fontWeight: isPeak ? 700 : 600, whiteSpace: 'nowrap' }}>
+                        {d.revenue > 0 ? `₹${d.revenue >= 1000 ? (d.revenue / 1000).toFixed(1) + 'k' : d.revenue.toFixed(0)}` : '—'}
+                      </span>
+                      <div
+                        title={`₹${d.revenue.toFixed(2)}${isPeak ? ' (Peak)' : ''}`}
+                        style={{
+                          width: '100%', maxWidth: 38, height: `${pct}%`,
+                          background: isPeak ? 'var(--gold)' : (d.revenue > 0 ? 'var(--ink-solid)' : 'var(--bg-tertiary)'),
+                          borderRadius: '5px 5px 2px 2px', transition: 'height 0.45s ease'
+                        }}
+                      />
+                      <span style={{ fontSize: '0.65rem', lineHeight: 1.2, color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, textAlign: 'center' }}>
+                        <span style={{ display: 'block' }}>{lbl.top}</span>
+                        {lbl.bottom && <span style={{ display: 'block', fontSize: '0.61rem', opacity: 0.82 }}>{lbl.bottom}</span>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -177,27 +192,29 @@ export default function Analytics() {
             <span className="badge badge-neutral">8 AM – 11 PM</span>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, height: 190 }}>
-              {popularHours.filter(h => h.hour >= 8 && h.hour <= 23).map((h, i) => {
-                const maxCount = Math.max(...popularHours.map(x => x.count), 1);
-                const isPeak = h.count > 0 && h.count === maxCount;
-                const pct = h.count > 0 ? Math.max((h.count / maxCount) * 100, 6) : 3;
-                const displayHour = h.hour === 12 ? '12p' : h.hour > 12 ? `${h.hour - 12}p` : `${h.hour}a`;
-                return (
-                  <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
-                    <span className="tabular" style={{ fontSize: '0.6rem', color: isPeak ? 'var(--gold-text)' : 'var(--text-muted)', fontWeight: isPeak ? 700 : 600 }}>{h.count > 0 ? h.count : ''}</span>
-                    <div
-                      title={`${h.count} orders at ${displayHour}${isPeak ? ' (Peak)' : ''}`}
-                      style={{
-                        width: '100%', height: `${pct}%`,
-                        background: isPeak ? 'var(--gold)' : (h.count > 0 ? 'var(--accent)' : 'var(--bg-tertiary)'),
-                        borderRadius: '4px 4px 2px 2px', transition: 'height 0.45s ease'
-                      }}
-                    />
-                    <span style={{ fontSize: '0.6rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400 }}>{displayHour}</span>
-                  </div>
-                );
-              })}
+            <div className="chart-scroll-wrap">
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, height: 200, minWidth: 420 }}>
+                {popularHours.filter(h => h.hour >= 8 && h.hour <= 23).map((h, i) => {
+                  const maxCount = Math.max(...popularHours.map(x => x.count), 1);
+                  const isPeak = h.count > 0 && h.count === maxCount;
+                  const pct = h.count > 0 ? Math.max((h.count / maxCount) * 100, 6) : 3;
+                  const displayHour = h.hour === 12 ? '12p' : h.hour > 12 ? `${h.hour - 12}p` : `${h.hour}a`;
+                  return (
+                    <div key={i} style={{ flex: 1, minWidth: 20, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                      <span className="tabular" style={{ fontSize: '0.6rem', color: isPeak ? 'var(--gold-text)' : 'var(--text-muted)', fontWeight: isPeak ? 700 : 600 }}>{h.count > 0 ? h.count : ''}</span>
+                      <div
+                        title={`${h.count} orders at ${displayHour}${isPeak ? ' (Peak)' : ''}`}
+                        style={{
+                          width: '100%', height: `${pct}%`,
+                          background: isPeak ? 'var(--gold)' : (h.count > 0 ? 'var(--accent)' : 'var(--bg-tertiary)'),
+                          borderRadius: '4px 4px 2px 2px', transition: 'height 0.45s ease'
+                        }}
+                      />
+                      <span style={{ fontSize: '0.6rem', color: isPeak ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: isPeak ? 600 : 400, whiteSpace: 'nowrap' }}>{displayHour}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -297,12 +314,12 @@ export default function Analytics() {
                 const pct = (item.qty / maxQty) * 100;
                 return (
                   <div key={i}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.86rem', marginBottom: 6 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span className="badge badge-neutral tabular" style={{ minWidth: 26, justifyContent: 'center' }}>#{i + 1}</span>
-                        <span style={{ fontWeight: 600 }}>{item.name}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: '0.86rem', marginBottom: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 160px' }}>
+                        <span className="badge badge-neutral tabular" style={{ minWidth: 26, justifyContent: 'center', flexShrink: 0 }}>#{i + 1}</span>
+                        <span className="truncate" style={{ fontWeight: 600 }}>{item.name}</span>
                       </div>
-                      <span className="tabular" style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                      <span className="tabular" style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
                         <strong>{item.qty}</strong> sold · ₹{item.revenue.toFixed(0)}
                       </span>
                     </div>

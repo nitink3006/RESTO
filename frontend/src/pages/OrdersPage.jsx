@@ -130,8 +130,8 @@ export default function OrdersPage() {
           <h1 className="page-title">Live Orders</h1>
           <p className="page-subtitle tabular">{orders.length} active & recent orders today</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="search-wrap" style={{ minWidth: 230 }}>
+        <div className="header-actions filter-toolbar">
+          <div className="search-wrap">
             <span className="search-icon"><HiOutlineSearch size={16} /></span>
             <input
               className="input"
@@ -147,7 +147,7 @@ export default function OrdersPage() {
               { value: 'all', label: 'All Waiters' },
               ...Array.from(new Set(orders.map(o => o.tableId?.assignedWaiter?.name || o.createdBy?.name).filter(Boolean))).map(w => ({ value: w, label: w }))
             ]}
-            style={{ width: 145 }}
+            className="filter-dropdown"
           />
           <Dropdown
             value={kitchenFilter}
@@ -156,7 +156,7 @@ export default function OrdersPage() {
               { value: 'all', label: 'All Chefs' },
               ...Array.from(new Set(orders.map(o => o.assignedTo?.name).filter(Boolean))).map(k => ({ value: k, label: k }))
             ]}
-            style={{ width: 145 }}
+            className="filter-dropdown"
           />
           <button className="btn btn-secondary" onClick={loadOrders}>
             <HiOutlineRefresh size={16} /> Refresh
@@ -201,7 +201,7 @@ export default function OrdersPage() {
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 16, marginBottom: 20 }}>
+          <div className="auto-grid-cards" style={{ marginBottom: 20 }}>
             {paginatedOrders.map(order => {
               const sc = statusMeta[order.status] || statusMeta.pending;
               return (
@@ -212,21 +212,19 @@ export default function OrdersPage() {
                   onClick={() => setSelectedOrder(order)}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <span className="mono" style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `#${order.orderNumber}`}
-                      </span>
-                      <span className="badge" style={{ background: sc.bg, color: sc.color, textTransform: 'capitalize' }}>
-                        {order.status}
-                      </span>
-                    </div>
-                    <span className="tabular" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    <span className="mono truncate" style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)', minWidth: 0 }}>
+                      {order.orderNumber?.startsWith('ORD-') ? order.orderNumber : `#${order.orderNumber}`}
+                    </span>
+                    <span className="tabular" style={{ fontSize: '0.74rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                       {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
 
                   {/* Metadata Chips */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span className="badge" style={{ background: sc.bg, color: sc.color, textTransform: 'capitalize' }}>
+                      {order.status}
+                    </span>
                     {order.tableId && (
                       <span className="badge badge-neutral">
                         <Armchair size={11} /> T-{order.tableId.tableNumber || order.tableId}
@@ -402,9 +400,9 @@ export default function OrdersPage() {
               </div>
 
               {selectedOrder.paymentProviderPaymentId && (
-                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-default)', display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-default)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
                   <span>Payment ID</span>
-                  <span className="mono" style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{selectedOrder.paymentProviderPaymentId}</span>
+                  <span className="mono" style={{ fontWeight: 600, color: 'var(--text-secondary)', wordBreak: 'break-all' }}>{selectedOrder.paymentProviderPaymentId}</span>
                 </div>
               )}
               {selectedOrder.paymentMethod === 'split' && selectedOrder.splitPayments?.length > 0 && (
@@ -448,10 +446,9 @@ export default function OrdersPage() {
                 }}
               />
 
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div className="modal-action-row">
                 <button
                   className="btn btn-secondary btn-sm"
-                  style={{ flex: 1 }}
                   onClick={() => {
                     try {
                       const html = generateBillHTML(selectedOrder, activeBranch);
@@ -473,7 +470,6 @@ export default function OrdersPage() {
                 {selectedOrder.paymentStatus === 'paid' && selectedOrder.customerId?.phone && (
                   <button
                     className="btn btn-success btn-sm"
-                    style={{ flex: 1 }}
                     onClick={() => {
                       let text = `*Receipt from ${activeBranch?.name || 'Restaurant'}*\n`;
                       text += `Order ID: #${selectedOrder.orderNumber}\n`;
