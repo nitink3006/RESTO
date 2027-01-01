@@ -15,7 +15,9 @@ import { api } from '../services/api';
 import { useBranch } from '../context/BranchContext';
 import CommandPalette from '../components/CommandPalette';
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import { Search, ExternalLink, QrCode } from 'lucide-react';
+import ProductTour from '../components/ProductTour';
+import { readTourPref } from '../utils/tourUtils';
+import { Search, ExternalLink, QrCode, HelpCircle } from 'lucide-react';
 
 export default function DashboardLayout() {
   const { user, restaurant, logout } = useAuth();
@@ -28,6 +30,8 @@ export default function DashboardLayout() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showBranchDropdown, setShowBranchDropdown] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+  const tourCheckedRef = useRef(false);
   const [activeOrderCount, setActiveOrderCount] = useState(0);
   const [clockText, setClockText] = useState(() =>
     new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
@@ -113,6 +117,20 @@ export default function DashboardLayout() {
       window.removeEventListener('resize', handleResize);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user || tourCheckedRef.current) return;
+    const pref = readTourPref(user);
+    if (pref === 'done') {
+      tourCheckedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      tourCheckedRef.current = true;
+      setShowTour(true);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [user]);
 
   useEffect(() => {
     if (sidebarOpen) {
@@ -386,7 +404,11 @@ export default function DashboardLayout() {
 
         <nav className="sidebar-nav">
           {navItems.map(section => (
-            <div className="nav-section" key={section.section}>
+            <div
+              className="nav-section"
+              key={section.section}
+              data-tour={`nav-section-${section.section.toLowerCase()}`}
+            >
               <div className="nav-section-title">{section.section}</div>
               {section.items.map(item => {
                 const showLiveBadge =
@@ -397,6 +419,7 @@ export default function DashboardLayout() {
                     key={item.path}
                     to={item.path}
                     end={item.path === '/admin'}
+                    data-tour={`nav-item-${item.path}`}
                     className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                     onClick={() => setSidebarOpen(false)}
                   >
@@ -421,6 +444,7 @@ export default function DashboardLayout() {
               target="_blank"
               rel="noopener noreferrer"
               className="sidebar-qr-link"
+              data-tour="qr-menu-link"
               title="Preview live guest QR menu"
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
@@ -429,7 +453,7 @@ export default function DashboardLayout() {
               <ExternalLink size={12} style={{ opacity: 0.75 }} />
             </a>
           )}
-          <div className="sidebar-user">
+          <div className="sidebar-user" data-tour="user-profile">
             <div className="sidebar-avatar">
               {user?.name?.charAt(0)?.toUpperCase() || 'U'}
             </div>
@@ -467,7 +491,7 @@ export default function DashboardLayout() {
             </button>
 
             {user?.role === 'owner' ? (
-              <div style={{ position: 'relative', minWidth: 0, maxWidth: '100%' }}>
+              <div style={{ position: 'relative', minWidth: 0, maxWidth: '100%' }} data-tour="branch-switcher">
                 <button
                   onClick={() => setShowBranchDropdown(!showBranchDropdown)}
                   className="topbar-branch-btn"
@@ -575,6 +599,7 @@ export default function DashboardLayout() {
             <button
               type="button"
               className="topbar-cmd-trigger"
+              data-tour="cmd-trigger"
               onClick={() => setShowCommandPalette(true)}
               title="Quick jump (Ctrl+K)"
               aria-label="Open command palette"
@@ -587,6 +612,7 @@ export default function DashboardLayout() {
             {user?.role !== 'superadmin' && (
               <span
                 className="topbar-live-pill"
+                data-tour="live-status"
                 title={isConnected ? 'Real-time updates active' : 'Reconnecting to server...'}
                 style={{ color: isConnected ? 'var(--text-muted)' : 'var(--warning)' }}
               >
@@ -603,9 +629,22 @@ export default function DashboardLayout() {
                 {activeBranch.subscription.plan} Plan
               </span>
             )}
-            <LanguageSwitcher />
+            <div data-tour="lang-switcher" style={{ display: 'inline-flex', flexShrink: 0 }}>
+              <LanguageSwitcher />
+            </div>
+            <button
+              type="button"
+              className="btn-icon topbar-tour-btn"
+              data-tour="tour-replay"
+              onClick={() => setShowTour(true)}
+              title="Take product tour"
+              aria-label="Take product tour"
+            >
+              <HelpCircle size={18} />
+            </button>
             <button
               className="btn-icon"
+              data-tour="theme-toggle"
               onClick={() => setIsDarkMode(!isDarkMode)}
               title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label="Toggle color theme"
@@ -614,6 +653,7 @@ export default function DashboardLayout() {
             </button>
             <button
               className="btn-icon"
+              data-tour="notifications"
               style={{ position: 'relative' }}
               onClick={() => setShowNotifications(!showNotifications)}
               title="Notifications"
@@ -716,7 +756,23 @@ export default function DashboardLayout() {
         isDarkMode={isDarkMode}
         onToggleTheme={() => setIsDarkMode(prev => !prev)}
         onLogout={handleLogout}
+        onStartTour={() => setShowTour(true)}
         userRole={user?.role}
+      />
+
+      <ProductTour
+        open={showTour}
+        user={user}
+        userRole={user?.role}
+        onClose={() => setShowTour(false)}
+        onSetSidebarOpen={(open) => setSidebarOpen(open)}
+        onComplete={(pref) => {
+          if (pref === 'done') {
+            toast.success('Tour hidden. Replay anytime from ? or Ctrl+K.');
+          } else {
+            toast.success('Tour will keep showing every time you open RestoOS.');
+          }
+        }}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, CornerDownLeft, Sun, Moon, ExternalLink,
-  LogOut, Building2, MapPin, ArrowRight, FileText, Sparkles
+  LogOut, Building2, MapPin, ArrowRight, FileText, Sparkles, Compass
 } from 'lucide-react';
 
 export default function CommandPalette({
@@ -15,6 +15,7 @@ export default function CommandPalette({
   isDarkMode,
   onToggleTheme,
   onLogout,
+  onStartTour,
   userRole,
 }) {
   const [query, setQuery] = useState('');
@@ -56,6 +57,17 @@ export default function CommandPalette({
       icon: isDarkMode ? <Sun size={15} /> : <Moon size={15} />,
       run: () => onToggleTheme(),
     });
+
+    if (onStartTour) {
+      items.push({
+        id: 'action-tour',
+        group: 'Quick Actions',
+        label: 'Start Product Tour',
+        hint: 'Walkthrough',
+        icon: <Compass size={15} />,
+        run: () => onStartTour(),
+      });
+    }
 
     // 2. Navigation (role & plan aware from DashboardLayout)
     navItems.forEach((section) => {
@@ -101,7 +113,7 @@ export default function CommandPalette({
     });
 
     return items;
-  }, [navItems, branches, activeBranch, isDarkMode, userRole, onNavigate, onSwitchBranch, onToggleTheme, onLogout]);
+  }, [navItems, branches, activeBranch, isDarkMode, userRole, onNavigate, onSwitchBranch, onToggleTheme, onLogout, onStartTour]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
