@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import { api } from '../services/api';
 import { useBranch } from '../context/BranchContext';
 import CommandPalette from '../components/CommandPalette';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 import { Search, ExternalLink, QrCode } from 'lucide-react';
 
 export default function DashboardLayout() {
@@ -367,7 +368,7 @@ export default function DashboardLayout() {
               className="sidebar-logo-img"
             />
           ) : (
-            <div className="sidebar-logo">{brandName.charAt(0).toUpperCase()}</div>
+            <div className="sidebar-logo notranslate" translate="no">{brandName.charAt(0).toUpperCase()}</div>
           )}
           <div className="sidebar-brand-wrap">
             <div className="sidebar-brand">{brandName}</div>
@@ -580,9 +581,9 @@ export default function DashboardLayout() {
             >
               <Search size={14} />
               <span className="topbar-cmd-text">Quick jump...</span>
-              <kbd className="cmd-kbd sm">Ctrl K</kbd>
+              <kbd className="cmd-kbd sm notranslate" translate="no">Ctrl K</kbd>
             </button>
-            <span className="topbar-clock" title="Local service time">{clockText}</span>
+            <span className="topbar-clock notranslate" translate="no" title="Local service time">{clockText}</span>
             {user?.role !== 'superadmin' && (
               <span
                 className="topbar-live-pill"
@@ -602,6 +603,7 @@ export default function DashboardLayout() {
                 {activeBranch.subscription.plan} Plan
               </span>
             )}
+            <LanguageSwitcher />
             <button
               className="btn-icon"
               onClick={() => setIsDarkMode(!isDarkMode)}

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { Eye, EyeOff, Sun, Moon, ArrowRight } from 'lucide-react';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 const SHOW_DEMO_ACCOUNTS =
   import.meta.env.VITE_SHOW_DEMO_ACCOUNTS !== 'false';
@@ -111,15 +112,18 @@ export default function Login() {
 
       {/* Right: Calm, Frameless Sign-In Form (fits comfortably inside 100vh) */}
       <div className="auth-form-pane">
-        <button
-          type="button"
-          className="auth-theme-btn"
-          onClick={toggleTheme}
-          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          aria-label="Toggle color theme"
-        >
-          {isDark ? <Sun size={15} /> : <Moon size={15} />}
-        </button>
+        <div className="auth-top-controls">
+          <LanguageSwitcher compact />
+          <button
+            type="button"
+            className="auth-theme-btn"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label="Toggle color theme"
+          >
+            {isDark ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+        </div>
 
         <div className="auth-card animate-slideUp">
           <div className="auth-mobile-brand">

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Shield, FileText, RotateCcw } from 'lucide-react';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 const DOCS = {
   privacy: {
@@ -95,9 +96,12 @@ export default function LegalPage({ type = 'privacy' }) {
               RestoOS
             </span>
           </Link>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(-1)}>
-            <ArrowLeft size={14} /> Back
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <LanguageSwitcher compact />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(-1)}>
+              <ArrowLeft size={14} /> Back
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>

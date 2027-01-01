@@ -16,6 +16,7 @@ import FloatingCart from '../components/CustomerMenu/FloatingCart';
 import CheckoutModal from '../components/CustomerMenu/CheckoutModal';
 import PaymentActions from '../components/PaymentActions';
 import PageLoader from '../components/PageLoader';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function CustomerMenu() {
   const { slug } = useParams();
@@ -332,6 +333,9 @@ export default function CustomerMenu() {
 
     return (
       <div style={{ ...pageShellStyle, padding: '20px 14px calc(24px + var(--safe-bottom))' }}>
+        <div style={{ maxWidth: 480, margin: '0 auto 12px', display: 'flex', justifyContent: 'flex-end' }}>
+          <LanguageSwitcher compact />
+        </div>
         <div className="surface-card animate-slideUp guest-card" style={{ maxWidth: 480 }}>
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <div style={{
@@ -493,7 +497,10 @@ export default function CustomerMenu() {
   if (view === 'welcome') {
     const hasTableFromUrl = new URLSearchParams(window.location.search).get('tableId') || new URLSearchParams(window.location.search).get('tableNumber');
     return (
-      <div style={{ ...pageShellStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 14px calc(24px + var(--safe-bottom))' }}>
+      <div style={{ ...pageShellStyle, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px 14px calc(24px + var(--safe-bottom))', gap: 12 }}>
+        <div style={{ width: '100%', maxWidth: 440, display: 'flex', justifyContent: 'flex-end' }}>
+          <LanguageSwitcher compact />
+        </div>
         <div className="surface-card animate-slideUp guest-card" style={{ maxWidth: 440, textAlign: 'center' }}>
           {restaurant.logo ? (
             <img
@@ -650,6 +657,7 @@ export default function CustomerMenu() {
                 <Star size={11} fill="currentColor" /> {customer.loyaltyPoints} pts
               </span>
             )}
+            <LanguageSwitcher compact />
           </div>
         </header>
 

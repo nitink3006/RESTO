@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { BranchProvider } from './context/BranchContext';
 import { ConfirmProvider } from './components/ConfirmModal';
+import { LanguageProvider } from './context/LanguageContext';
 import DashboardLayout from './layouts/DashboardLayout';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -151,18 +152,20 @@ export default function App() {
           <BranchProvider>
             <SocketProvider>
               <ConfirmProvider>
-                <AppRoutes />
-                <Toaster
-                  position="top-right"
-                  gutter={8}
-                  containerStyle={{ top: 18, right: 18 }}
-                  toastOptions={{
-                    className: 'toast-custom',
-                    duration: 3200
-                  }}
-                />
-                <SpeedInsights />
-                <VercelAnalytics />
+                <LanguageProvider>
+                  <AppRoutes />
+                  <Toaster
+                    position="top-right"
+                    gutter={8}
+                    containerStyle={{ top: 18, right: 18 }}
+                    toastOptions={{
+                      className: 'toast-custom',
+                      duration: 3200
+                    }}
+                  />
+                  <SpeedInsights />
+                  <VercelAnalytics />
+                </LanguageProvider>
               </ConfirmProvider>
             </SocketProvider>
           </BranchProvider>
